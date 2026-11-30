@@ -68,11 +68,15 @@ def secao_inicializacao(d):
     itens = d.get("inicializacao")
     if itens is None:
         return []
-    out = [(f"\nPROGRAMAS NA INICIALIZAÇÃO ({len(itens)})\n", "titulo")]
+    ativos = sum(1 for i in itens if i.get("ativo", True))
+    out = [(f"\nPROGRAMAS NA INICIALIZAÇÃO ({ativos} ativos de {len(itens)})\n", "titulo")]
     if not itens:
         out.append(("   Nenhum item encontrado.\n", ""))
-    for it in sorted(itens, key=lambda x: x["nome"].lower()):
-        out.append((f"   {it['nome'][:34]:<34} {it['origem']}\n", ""))
+    for it in sorted(itens, key=lambda x: (not x.get("ativo", True), x["nome"].lower())):
+        if it.get("ativo", True):
+            out.append((f"   {it['nome'][:34]:<34} {it['origem']}\n", ""))
+        else:
+            out.append((f"   {it['nome'][:34]:<34} {it['origem']} (desativado)\n", "suave"))
     return out
 
 
