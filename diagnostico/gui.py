@@ -2,6 +2,9 @@
 import queue
 import threading
 import tkinter as tk
+import webbrowser
+from datetime import datetime
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
@@ -607,14 +610,21 @@ class App:
     def salvar(self):
         if not self.dados:
             return
+        nome = f"diagnostico_{self.dados['sistema']['host']}_{datetime.now():%Y%m%d_%H%M}"
         caminho = filedialog.asksaveasfilename(
-            defaultextension=".txt", filetypes=[("Texto", "*.txt")],
-            initialfile="diagnostico.txt", title="Salvar relatório")
+            defaultextension=".html", filetypes=[("Página HTML (com cores)", "*.html"), ("Texto", "*.txt")],
+            initialfile=f"{nome}.html", title="Salvar relatório")
         if not caminho:
             return
-        with open(caminho, "w", encoding="utf-8") as f:
-            f.write(relatorio.gerar_texto(self.dados))
+        try:
+            relatorio.salvar_arquivo(self.dados, caminho)
+        except OSError as e:
+            messagebox.showerror("Não foi possível salvar", str(e))
+            return
         self.status.configure(text=f"Salvo em {caminho}")
+        if caminho.lower().endswith((".html", ".htm")) and messagebox.askyesno(
+                "Relatório salvo", "Relatório salvo. Abrir no navegador agora?"):
+            webbrowser.open(Path(caminho).as_uri())
 
 
 def main():
