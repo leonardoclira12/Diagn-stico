@@ -446,7 +446,9 @@ def analisar_hardware(h):
 
 
 def analisar_inicializacao(itens):
-    n = len(itens)
+    """Conta só os programas ativos (os desativados no Gerenciador de Tarefas não abrem)."""
+    n = sum(1 for i in itens if i.get("ativo", True))
+    desat = len(itens) - n
     if n >= 20:
         return _achado(FALHA, "Muitos programas na inicialização",
                        f"{n} programas iniciam junto com o sistema.",
@@ -455,7 +457,8 @@ def analisar_inicializacao(itens):
         return _achado(ATENCAO, "Vários programas na inicialização",
                        f"{n} programas iniciam junto com o sistema.",
                        "Revise a lista e desative o que não precisa abrir sozinho.")
-    return _achado(OK, "Programas na inicialização", f"{n} programa(s) iniciam com o sistema.")
+    extra = f" ({desat} desativado(s))" if desat else ""
+    return _achado(OK, "Programas na inicialização", f"{n} programa(s) iniciam com o sistema{extra}.")
 
 
 def analisar(dados):

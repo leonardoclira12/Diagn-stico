@@ -9,9 +9,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
-from . import __version__, analise, apresentacao, atalhos, historico, monitor, relatorio, tema
+from . import __version__, acoes, analise, apresentacao, atalhos, historico, monitor, relatorio, tema
 from .coleta import coletar_tudo
-from .coletores import limpeza
+from .coletores import inicializacao, limpeza, processos
 from .tema import (BG, BORDA, COR, DESTAQUE, FONTE, MENU, PAINEL, PAINEL2, SUAVE, TEXTO, Anel, BarrasNota, Botao,
                    Cartao, Grafico, Rolavel, cor_por_uso, criar_texto, escrever)
 
@@ -76,6 +76,44 @@ TITULO_CARTAO = {
     "Processos": "Maiores consumidores",
     "Relatório": "Relatório completo",
 }
+
+
+class JanelaLista(tk.Toplevel):
+    """Janela com uma lista de itens, cada um com um botão de ação (ex.: Desativar, Encerrar)."""
+
+    def __init__(self, master, titulo, explicacao):
+        super().__init__(master, bg=PAINEL)
+        self.title(titulo)
+        self.geometry("620x520")
+        self.minsize(480, 360)
+        self.transient(master)
+        tk.Label(self, text=titulo.upper(), font=(FONTE, 11, "bold"), fg=TEXTO, bg=PAINEL, anchor="w").pack(
+            fill="x", padx=18, pady=(16, 2))
+        exp = tk.Label(self, text=explicacao, font=(FONTE, 9), fg=SUAVE, bg=PAINEL, anchor="w", justify="left")
+        exp.pack(fill="x", padx=18)
+        exp.bind("<Configure>", lambda e: exp.configure(wraplength=max(e.width - 4, 200)))
+        self.aviso = tk.Label(self, text="", font=(FONTE, 9, "bold"), bg=PAINEL, anchor="w", justify="left")
+        self.aviso.pack(fill="x", padx=18, pady=(8, 0))
+        self.aviso.bind("<Configure>", lambda e: self.aviso.configure(wraplength=max(e.width - 4, 200)))
+        self.area = Rolavel(self)
+        self.area.pack(fill="both", expand=True, padx=18, pady=12)
+        Botao(self, "Fechar", self.destroy).pack(side="bottom", anchor="e", padx=18, pady=(0, 14))
+
+    def mensagem(self, texto, ok=True):
+        self.aviso.configure(text=texto, fg=COR["ok"] if ok else COR["atencao"])
+
+    def preencher(self, linhas):
+        """linhas: [(título, detalhe, rótulo do botão ou None, comando)]"""
+        for w in self.area.interior.winfo_children():
+            w.destroy()
+        for titulo, detalhe, rotulo, cmd in linhas:
+            linha = tk.Frame(self.area.interior, bg=PAINEL)
+            linha.pack(fill="x", pady=5)
+            if rotulo:
+                Botao(linha, rotulo, cmd).pack(side="right", padx=(8, 4))
+            tk.Label(linha, text=titulo, font=(FONTE, 10, "bold"), fg=TEXTO, bg=PAINEL, anchor="w").pack(fill="x")
+            tk.Label(linha, text=detalhe, font=(FONTE, 8), fg=SUAVE, bg=PAINEL, anchor="w").pack(fill="x")
+            tk.Frame(self.area.interior, bg=BORDA, height=1).pack(fill="x")
 
 
 class App:
@@ -268,9 +306,16 @@ class App:
         c.grid(row=0, column=0, sticky="nsew")
         disp = {a["id"]: a for a in atalhos.disponiveis()}
         ids = [i for i in ATALHOS_PAGINA.get(nome, []) if i in disp]
-        if ids:
+        acoes_pagina = {
+            "Inicialização": [("Gerenciar programas", self.gerenciar_inicializacao)] if atalhos.SO == "Windows" else [],
+            "Processos": [("Encerrar um programa", self.gerenciar_processos)],
+            "Rede": [("Limpar cache de DNS", self.limpar_dns)] if atalhos.SO in ("Windows", "Darwin") else [],
+        }.get(nome, [])
+        if ids or acoes_pagina:
             linha = tk.Frame(c.corpo, bg=PAINEL)
             linha.pack(fill="x", pady=(0, 8))
+            for rotulo, cmd in acoes_pagina:
+                Botao(linha, rotulo, cmd, primario=True).pack(side="left", padx=(0, 8))
             for i in ids:
                 Botao(linha, f"Abrir: {disp[i]['rotulo']}", lambda i=i: self._abrir_atalho(i)).pack(side="left", padx=(0, 8))
         t = criar_texto(c.corpo)
@@ -389,6 +434,73 @@ class App:
     def _atualizar_historico(self):
         self.barras.definir(self.historico)
         escrever(self.textos["Histórico"], historico.linhas_historico(self.historico))
+
+    # ================= ações com confirmação =================
+    def gerenciar_inicializacao(self):
+        itens = (self.dados or {}).get("inicializacao")
+        if itens is None:
+            itens = inicializacao.coletar()
+
+        def linhas():
+            out = []
+            for it in sorted(itens, key=lambda x: x["nome"].lower()):
+                estado = "abre com o Windows" if it.get("ativo", True) else "desativado"
+                rotulo = "Desativar" if it.get("ativo", True) else "Reativar"
+                out.append((it["nome"], f"{it['origem']} · {estado}", rotulo, lambda it=it: alternar(it)))
+            return out
+
+        def alternar(it):
+            ativar = not it.get("ativo", True)
+            verbo = "reativar" if ativar else "desativar"
+            if not messagebox.askyesno("Confirmar", f"{verbo.capitalize()} {it['nome']} na inicialização?\n\n"
+                                       "Nada é apagado: dá para reverter aqui ou no Gerenciador de Tarefas.",
+                                       parent=janela):
+                return
+            ok, msg = acoes.alternar_inicializacao(it, ativar)
+            janela.mensagem(msg, ok)
+            janela.preencher(linhas())
+            if ok and self.dados is not None:
+                self.dados["inicializacao"] = itens
+                self._atualizar()
+
+        janela = JanelaLista(self.root, "Programas da inicialização",
+                             "Desativar impede o programa de abrir sozinho quando o Windows inicia. O programa "
+                             "continua instalado e você pode abri-lo normalmente.")
+        janela.preencher(linhas())
+
+    def gerenciar_processos(self):
+        procs = processos.top(12, 0.5)
+        lista = {p["pid"]: p for p in procs["por_cpu"] + procs["por_ram"]}.values()
+
+        def linhas():
+            out = []
+            for p in sorted(lista, key=lambda x: (x["cpu_percent"], x["ram_percent"]), reverse=True):
+                info = f"CPU {p['cpu_percent']}% · RAM {p['ram_percent']}% · PID {p['pid']}"
+                if acoes.processo_protegido(p["nome"], p["pid"]):
+                    out.append((p["nome"], info + " · essencial do sistema", None, None))
+                else:
+                    out.append((p["nome"], info, "Encerrar", lambda p=p: encerrar(p)))
+            return out
+
+        def encerrar(p):
+            if not messagebox.askyesno("Confirmar", f"Encerrar {p['nome']}?\n\nO que não estiver salvo nesse "
+                                       "programa será perdido.", icon="warning", parent=janela):
+                return
+            ok, msg = acoes.encerrar_processo(p["pid"], p["nome"])
+            janela.mensagem(msg, ok)
+
+        janela = JanelaLista(self.root, "Encerrar um programa",
+                             "Os programas que mais usam processador e memória agora. Processos essenciais do "
+                             "sistema não podem ser encerrados por aqui.")
+        janela.preencher(linhas())
+
+    def limpar_dns(self):
+        if not messagebox.askyesno("Limpar cache de DNS",
+                                   "O computador esquece os endereços de sites guardados e pergunta de novo. "
+                                   "Ajuda quando um site não abre ou abre o endereço errado.\n\nContinuar?"):
+            return
+        self._rodar(acoes.limpar_cache_dns, "Limpando cache de DNS...",
+                    ao_fim=lambda r: (messagebox.showinfo if r[0] else messagebox.showwarning)("Cache de DNS", r[1]))
 
     def _abrir_atalho(self, id_):
         if not atalhos.abrir(id_):

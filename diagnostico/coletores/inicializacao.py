@@ -3,7 +3,7 @@
 Windows: chaves Run do Registro + pastas Inicializar.
 Mac: LaunchAgents/LaunchDaemons + Itens de Login.
 Linux (usado só para testes): ~/.config/autostart.
-Cada item: {"nome", "comando", "origem"}.
+Cada item: {"nome", "comando", "origem", "ativo"} (+ "aprovacao" no Windows, usado para desativar).
 """
 import glob
 import os
@@ -14,16 +14,44 @@ import subprocess
 SO = platform.system()
 
 
+APROVADO = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved"
+
+
+def ativo_pelo_registro(dados_binarios):
+    """O Windows guarda em StartupApproved se cada item está ativo: 1º byte par = ativo, ímpar = desativado.
+    Sem registro (None), o item está ativo."""
+    if not dados_binarios:
+        return True
+    return dados_binarios[0] % 2 == 0
+
+
+def _ler_aprovacao(winreg, raiz, sub):
+    try:
+        with winreg.OpenKey(raiz, APROVADO + "\\" + sub) as k:
+            valores, i = {}, 0
+            while True:
+                try:
+                    nome, dado, _ = winreg.EnumValue(k, i)
+                except OSError:
+                    return valores
+                valores[nome] = dado
+                i += 1
+    except OSError:
+        return {}
+
+
 def _windows():
     import winreg
 
     itens = []
     chaves = [
-        (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", "Registro (usuário)", 0),
-        (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Run", "Registro (todos)", winreg.KEY_WOW64_64KEY),
-        (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Run", "Registro (todos, 32 bits)", winreg.KEY_WOW64_32KEY),
+        (winreg.HKEY_CURRENT_USER, "HKCU", r"Software\Microsoft\Windows\CurrentVersion\Run", "Registro (usuário)", 0, "Run"),
+        (winreg.HKEY_LOCAL_MACHINE, "HKLM", r"Software\Microsoft\Windows\CurrentVersion\Run", "Registro (todos)", winreg.KEY_WOW64_64KEY, "Run"),
+        (winreg.HKEY_LOCAL_MACHINE, "HKLM", r"Software\Microsoft\Windows\CurrentVersion\Run", "Registro (todos, 32 bits)", winreg.KEY_WOW64_32KEY, "Run32"),
     ]
-    for raiz, caminho, origem, flag in chaves:
+    vistos = set()
+    for raiz, nome_raiz, caminho, origem, flag, sub in chaves:
+        aprov = _ler_aprovacao(winreg, raiz, sub)
         try:
             with winreg.OpenKey(raiz, caminho, 0, winreg.KEY_READ | flag) as k:
                 i = 0
@@ -32,20 +60,31 @@ def _windows():
                         nome, valor, _ = winreg.EnumValue(k, i)
                     except OSError:
                         break
-                    itens.append({"nome": nome, "comando": str(valor), "origem": origem})
                     i += 1
+                    if (nome_raiz, nome, str(valor)) in vistos:
+                        continue  # mesma chave vista pelas duas visões (32/64 bits)
+                    vistos.add((nome_raiz, nome, str(valor)))
+                    itens.append({"nome": nome, "comando": str(valor), "origem": origem,
+                                  "ativo": ativo_pelo_registro(aprov.get(nome)),
+                                  "aprovacao": {"raiz": nome_raiz, "sub": sub, "valor": nome}})
         except OSError:
             continue
 
     pastas = [
-        (os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"), "Pasta Inicializar (usuário)"),
-        (os.path.expandvars(r"%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs\StartUp"), "Pasta Inicializar (todos)"),
+        (os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"), "Pasta Inicializar (usuário)",
+         winreg.HKEY_CURRENT_USER, "HKCU"),
+        (os.path.expandvars(r"%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs\StartUp"), "Pasta Inicializar (todos)",
+         winreg.HKEY_LOCAL_MACHINE, "HKLM"),
     ]
-    for pasta, origem in pastas:
+    for pasta, origem, raiz, nome_raiz in pastas:
+        aprov = _ler_aprovacao(winreg, raiz, "StartupFolder")
         for arq in glob.glob(os.path.join(pasta, "*")):
-            if os.path.basename(arq).lower() == "desktop.ini":
+            arquivo = os.path.basename(arq)
+            if arquivo.lower() == "desktop.ini":
                 continue
-            itens.append({"nome": os.path.splitext(os.path.basename(arq))[0], "comando": arq, "origem": origem})
+            itens.append({"nome": os.path.splitext(arquivo)[0], "comando": arq, "origem": origem,
+                          "ativo": ativo_pelo_registro(aprov.get(arquivo)),
+                          "aprovacao": {"raiz": nome_raiz, "sub": "StartupFolder", "valor": arquivo}})
     return itens
 
 
