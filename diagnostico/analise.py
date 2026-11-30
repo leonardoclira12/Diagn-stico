@@ -133,6 +133,21 @@ def analisar_monitor(m, discos_fisicos=()):
         achados.append(_achado(OK, "Disco no monitoramento",
                                f"Média {m['disco_media_mb_s']} MB/s, pico {m['disco_pico_mb_s']} MB/s."))
 
+    freio = m.get("freio")
+    if freio:
+        pct = freio["calor_tempo_pct"]
+        if pct >= 30:
+            achados.append(_achado(FALHA, "Processador freado por calor durante o monitoramento",
+                                   f"Ficou limitado por calor em {pct}% de {dur} (chegou a {freio['calor_limite_min']}% "
+                                   "do desempenho). É o calor que está deixando o computador lento.",
+                                   "Limpe as saídas de ar e a ventoinha; em notebook antigo, troque a pasta térmica."))
+        elif pct >= 5:
+            achados.append(_achado(ATENCAO, "Freio por calor durante o monitoramento",
+                                   f"O processador foi limitado por calor em {pct}% de {dur}.",
+                                   "Se a lentidão aparece em tarefas pesadas, verifique a ventilação."))
+        else:
+            achados.append(_achado(OK, "Calor no monitoramento", f"Sem freio por calor em {dur}."))
+
     if quem and quem["cpu_media"] >= 25:
         achados.append(_achado(ATENCAO, f"Processo pesado: {quem['nome']}",
                                f"Usou em média {quem['cpu_media']}% da CPU durante o monitoramento.",
@@ -315,12 +330,19 @@ def analisar_temperatura(t):
     if not t:
         return []
     out = []
-    limite = t.get("limite_velocidade_pct")
-    if limite is not None and limite < 100:
+    sugestao_calor = ("Limpe as saídas de ar e a ventoinha, use o notebook em superfície dura e, "
+                      "se for antigo, troque a pasta térmica.")
+    freio = t.get("freio") or {}
+    limite = t.get("limite_velocidade_pct")  # zona térmica ACPI (muitos notebooks deixam parada)
+    if "calor" in freio.get("motivos", []):
+        lim = freio["limite_pct"]
+        out.append(_achado(FALHA if lim < 70 else ATENCAO, "Processador freado por calor",
+                           f"O próprio processador informou que está limitado a {lim}% do desempenho normal "
+                           "para não esquentar demais.", sugestao_calor))
+    elif limite is not None and limite < 100:
         out.append(_achado(FALHA if limite < 70 else ATENCAO, "Processador reduzindo a velocidade por calor",
                            f"Está trabalhando a {limite}% da velocidade normal para não esquentar demais.",
-                           "Limpe as saídas de ar e a ventoinha, use o notebook em superfície dura e, "
-                           "se for antigo, troque a pasta térmica."))
+                           sugestao_calor))
     reais = [z for z in t.get("zonas", []) if not z.get("fixo")]
     if reais:
         quente = max(reais, key=lambda z: z["temp_c"])
@@ -341,9 +363,9 @@ def analisar_temperatura(t):
         elif g["temp_c"] >= alerta:
             out.append(_achado(ATENCAO, "Placa de vídeo quente", f"{g['nome']} em {g['temp_c']} °C.",
                                "Normal em jogos; parada (sem uso pesado), indica ventilação ruim."))
-    if not out and (reais or t.get("gpus") or limite is not None):
+    if not out and (reais or t.get("gpus") or limite is not None or freio):
         partes = [f"{z['nome']} {z['temp_c']} °C" for z in reais] + [f"{g['nome']} {g['temp_c']} °C" for g in t.get("gpus", [])]
-        texto = "; ".join(partes) if partes else "Sem redução de velocidade por calor."
+        texto = "; ".join(partes) if partes else "Processador sem freio por calor neste momento."
         out.append(_achado(OK, "Temperatura", texto))
     return out
 

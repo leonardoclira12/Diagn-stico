@@ -4,6 +4,8 @@ import time
 
 import psutil
 
+from .coletores import temperatura
+
 MB = 1024 ** 2
 LIMITE_CPU = 90   # % acima do qual a CPU conta como "saturada"
 LIMITE_RAM = 90
@@ -58,6 +60,7 @@ def monitorar(segundos, ao_progresso=None, parar=None, ao_amostra=None):
 
     cpu_amostras, ram_amostras, disco_amostras = [], [], []
     io_anterior = psutil.disk_io_counters()
+    freio = temperatura.AmostradorFreio().iniciar()  # o processador está sendo freado por calor?
     inicio = time.time()
     proxima = inicio + 1
     while True:
@@ -87,6 +90,8 @@ def monitorar(segundos, ao_progresso=None, parar=None, ao_amostra=None):
         if ao_progresso:
             ao_progresso(min(int(time.time() - inicio), segundos), segundos)
 
+    duracao_real = round(time.time() - inicio)  # sob carga pesada há menos de 1 amostra por segundo
+    resumo_freio = freio.parar()
     n = len(cpu_amostras)
     if n == 0:
         return None
@@ -102,7 +107,8 @@ def monitorar(segundos, ao_progresso=None, parar=None, ao_amostra=None):
         key=lambda x: x["ram_max"], reverse=True)[:5]
 
     return {
-        "duracao_s": n,
+        "duracao_s": max(n, min(duracao_real, segundos)),
+        "amostras": n,
         "cpu_media": media(cpu_amostras),
         "cpu_pico": max(cpu_amostras),
         "cpu_tempo_saturada_pct": round(100 * sum(1 for x in cpu_amostras if x >= LIMITE_CPU) / n),
@@ -113,4 +119,5 @@ def monitorar(segundos, ao_progresso=None, parar=None, ao_amostra=None):
         "disco_pico_mb_s": round(max(disco_amostras), 1) if disco_amostras else 0.0,
         "top_cpu": top_cpu,
         "top_ram": top_ram,
+        "freio": resumo_freio,
     }
