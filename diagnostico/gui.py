@@ -201,8 +201,24 @@ class App:
                 w.bind("<Enter>", lambda _e, n=nome: self._hover(n, True))
                 w.bind("<Leave>", lambda _e, n=nome: self._hover(n, False))
             self.menu_itens[nome] = (linha, barra, rot, icone, ponto)
-        tk.Label(menu, text=f"v{__version__}", fg=SUAVE, bg=MENU, font=(FONTE, 8),
-                 anchor="w").pack(side="bottom", fill="x", padx=22, pady=16)
+        self.versao_menu = tk.Label(menu, text=f"v{__version__}", fg=SUAVE, bg=MENU, font=(FONTE, 8), anchor="w")
+        self.versao_menu.pack(side="bottom", fill="x", padx=22, pady=16)
+        self._pady_menu = 6
+        menu.bind("<Configure>", lambda e: self._compactar_menu(e.height))
+
+    def _compactar_menu(self, altura):
+        """Diminui o espaçamento do menu quando a janela é baixa (ou a fonte é grande), para nenhum item sumir."""
+        primeira = next(iter(self.menu_itens.values()))[0]
+        topo = primeira.winfo_y() or 90
+        linha = tkfont.Font(family=FONTE, size=10, weight="bold").metrics("linespace")
+        disponivel = altura - topo - self.versao_menu.winfo_reqheight() - 24
+        for pady in (6, 5, 4, 3, 2, 1):
+            if len(self.menu_itens) * (linha + 2 * pady + 2) <= disponivel:
+                break
+        if pady != self._pady_menu:
+            self._pady_menu = pady
+            for _l, _b, rot, _i, _p in self.menu_itens.values():
+                rot.configure(pady=pady)
 
     def _hover(self, nome, dentro):
         if nome != self.pagina_atual:
@@ -225,7 +241,7 @@ class App:
         if graves:
             a = graves[0]
             extra = f"  (+{len(graves) - 1} crítico(s))" if len(graves) > 1 else ""
-            self.lbl_destaque.configure(text=f"CRÍTICO: {a['titulo']}. {a['sugestao']}{extra}")
+            self.lbl_destaque.configure(text=f"CRÍTICO: {a['titulo']}{extra}  ·  clique para ver o que fazer")
             self.destaque_area = a.get("area")
             self.faixa_destaque.grid()
         else:
@@ -244,7 +260,10 @@ class App:
         self.btn_copiar = Botao(esq, "Copiar p/ chamado", self.copiar_chamado)
         self.btn_copiar.pack(side="left")
         self.btn_copiar.configure(state="disabled")
-        self.titulo = tk.Label(cab, text="RESUMO", fg=TEXTO, bg=BG, font=(FONTE, 22, "bold"))
+        self.esq_cabecalho = esq
+        self._tam_titulo = 18
+        cab.bind("<Configure>", lambda _e: self._ajustar_titulo())
+        self.titulo = tk.Label(cab, text="RESUMO", fg=TEXTO, bg=BG, font=(FONTE, 18, "bold"))
         self.titulo.pack(side="right")
 
     def _criar_rodape(self):
@@ -278,12 +297,27 @@ class App:
             barra.configure(bg=DESTAQUE if ativo else MENU)
         self.pagina_atual = nome
         self.titulo.configure(text=nome.upper())
+        self._ajustar_titulo()
+
+    def _ajustar_titulo(self):
+        """Diminui a fonte do título da página até caber ao lado dos botões (nomes longos e janela estreita)."""
+        cab = self.titulo.master
+        livre = cab.winfo_width() - self.esq_cabecalho.winfo_reqwidth() - 20
+        if livre < 40:
+            return
+        texto = self.titulo.cget("text")
+        for tam in (18, 17, 16, 15, 14, 13, 12, 11, 10):
+            if tkfont.Font(family=FONTE, size=tam, weight="bold").measure(texto) <= livre:
+                break
+        if tam != self._tam_titulo:
+            self._tam_titulo = tam
+            self.titulo.configure(font=(FONTE, tam, "bold"))
 
     # ================= páginas =================
     def _medidor(self, pai, linha, coluna, titulo, explicacao, padx):
         c = Cartao(pai, titulo, explicacao)
         c.grid(row=linha, column=coluna, sticky="nsew", padx=padx, pady=(8, 0))
-        anel = Anel(c.corpo, 112)
+        anel = Anel(c.corpo, 92)
         anel.pack(side="left", padx=(0, 16))
         det = tk.Label(c.corpo, text="Execute o diagnóstico.", fg=SUAVE, bg=PAINEL, font=(FONTE, 9),
                        anchor="w", justify="left")
@@ -331,13 +365,13 @@ class App:
 
         c = Cartao(p, "Nota geral", EXPLICACAO["nota"])
         c.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
-        self.anel_nota = Anel(c.corpo, 108)
+        self.anel_nota = Anel(c.corpo, 96)
         self.anel_nota.pack(side="left", padx=(0, 12))
         lado = tk.Frame(c.corpo, bg=PAINEL)
         lado.pack(side="left", fill="both", expand=True)
         self.lbl_nota = tk.Label(lado, text="SEM ANÁLISE", fg=COR["neutro"], bg=PAINEL,
                                  font=(FONTE, 15, "bold"), anchor="w")
-        self.lbl_nota.pack(fill="x", pady=(20, 2))
+        self.lbl_nota.pack(fill="x", pady=(2, 2))
         self._tam_nota = 15
         self.lbl_nota.bind("<Configure>", lambda _e: self._ajustar_nota())
         self.lbl_nota_sub = tk.Label(lado, text="Clique em EXECUTAR DIAGNÓSTICO.", fg=SUAVE, bg=PAINEL,
@@ -360,6 +394,31 @@ class App:
         self.anel_cpu, self.det_cpu = self._medidor(p, 3, 0, "Processador (CPU)", EXPLICACAO["cpu"], (0, 8))
         self.anel_ram, self.det_ram = self._medidor(p, 3, 1, "Memória (RAM)", EXPLICACAO["ram"], 8)
         self.anel_disco, self.det_disco = self._medidor(p, 3, 2, "Espaço em disco", EXPLICACAO["disco"], (8, 0))
+        self.cartoes_resumo = [w for w in p.winfo_children() if isinstance(w, Cartao)]
+        self._ajuste_pendente = False
+        p.bind("<Configure>", lambda _e: self._agendar_ajuste_resumo())
+
+    def _agendar_ajuste_resumo(self):
+        if not self._ajuste_pendente:
+            self._ajuste_pendente = True
+            self.root.after(60, self._ajustar_resumo)
+
+    def _ajustar_resumo(self):
+        """Sem altura para tudo, as explicações curtas dos cartões somem para não cortar os medidores."""
+        self._ajuste_pendente = False
+        cartoes = [c for c in self.cartoes_resumo if c.winfo_ismapped()]
+        if not cartoes:
+            return
+        visiveis = any(c.exp and c.exp.winfo_ismapped() for c in cartoes)
+        falta = any(c.winfo_height() < c.winfo_reqheight() - 2 for c in cartoes)
+        if visiveis and falta:
+            for c in cartoes:
+                c.mostrar_explicacao(False)
+        elif not visiveis:
+            extra = max((c.exp.winfo_reqheight() + 8 for c in cartoes if c.exp), default=0)
+            if all(c.winfo_height() >= c.winfo_reqheight() + extra + 6 for c in cartoes):
+                for c in cartoes:
+                    c.mostrar_explicacao(True)
 
     def _criar_boas_vindas(self, pagina):
         """Tela inicial, antes do primeiro diagnóstico (no lugar dos cartões vazios)."""
@@ -367,12 +426,24 @@ class App:
         f.grid(row=0, column=0, sticky="nsew")
         tk.Frame(f, bg=DESTAQUE, height=3).pack(side="bottom", fill="x")
         miolo = tk.Frame(f, bg=PAINEL)
-        miolo.place(relx=0.5, rely=0.47, anchor="center")
-        tk.Label(miolo, text="Seu computador está lento?", font=(FONTE, 24, "bold"), fg=TEXTO,
-                 bg=PAINEL).pack(anchor="w")
-        tk.Label(miolo, text="Este app examina o computador peça por peça e mostra, em linguagem simples, "
-                             "o que está pesando\ne como resolver. Tudo acontece aqui: nenhum dado sai do computador.",
-                 font=(FONTE, 11), fg=SUAVE, bg=PAINEL, justify="left").pack(anchor="w", pady=(6, 22))
+        # Largura proporcional ao cartão: os textos quebram linha em vez de passar da borda
+        miolo.place(relx=0.5, rely=0.47, anchor="center", relwidth=0.84)
+        quebrar = []  # (rótulo, recuo) que acompanham a largura
+
+        def ajustar(e):
+            for rotulo, recuo in quebrar:
+                rotulo.configure(wraplength=max(e.width - recuo, 150))
+
+        miolo.bind("<Configure>", ajustar)
+        r = tk.Label(miolo, text="Seu computador está lento?", font=(FONTE, 24, "bold"), fg=TEXTO,
+                     bg=PAINEL, justify="left", anchor="w")
+        r.pack(anchor="w", fill="x")
+        quebrar.append((r, 0))
+        r = tk.Label(miolo, text="Este app examina o computador peça por peça e mostra, em linguagem simples, "
+                                 "o que está pesando e como resolver. Tudo acontece aqui: nenhum dado sai do computador.",
+                     font=(FONTE, 11), fg=SUAVE, bg=PAINEL, justify="left", anchor="w")
+        r.pack(anchor="w", fill="x", pady=(6, 22))
+        quebrar.append((r, 0))
         passos = [("1", "Clique em EXECUTAR DIAGNÓSTICO", "Leva alguns segundos."),
                   ("2", "Veja a nota e o que está pesando", "Cada problema vem com uma sugestão de como resolver."),
                   ("3", "Salve ou copie o resultado", "Relatório em HTML ou resumo pronto para um chamado de suporte.")]
@@ -381,15 +452,19 @@ class App:
             linha.pack(anchor="w", pady=5)
             tk.Label(linha, text=num, font=(FONTE, 13, "bold"), fg="white", bg=DESTAQUE, width=2).pack(side="left")
             texto = tk.Frame(linha, bg=PAINEL)
-            texto.pack(side="left", padx=12)
-            tk.Label(texto, text=titulo, font=(FONTE, 11, "bold"), fg=TEXTO, bg=PAINEL, anchor="w").pack(anchor="w")
-            tk.Label(texto, text=detalhe, font=(FONTE, 9), fg=SUAVE, bg=PAINEL, anchor="w").pack(anchor="w")
+            texto.pack(side="left", padx=12, fill="x", expand=True)
+            for txt, fonte, cor in ((titulo, (FONTE, 11, "bold"), TEXTO), (detalhe, (FONTE, 9), SUAVE)):
+                r = tk.Label(texto, text=txt, font=fonte, fg=cor, bg=PAINEL, anchor="w", justify="left")
+                r.pack(anchor="w")
+                quebrar.append((r, 60))
         Botao(miolo, "EXECUTAR DIAGNÓSTICO", self.executar, primario=True).pack(anchor="w", pady=(24, 8))
         ultimo = self.historico[-1] if self.historico else None
         if ultimo:
-            tk.Label(miolo, text=f"Último diagnóstico neste computador: {historico.formatar_data(ultimo['data'])}"
-                                 f" · {ultimo['titulo']} ({ultimo['pontuacao']} de 100)",
-                     font=(FONTE, 9), fg=COR.get(ultimo.get("nivel"), SUAVE), bg=PAINEL).pack(anchor="w")
+            r = tk.Label(miolo, text=f"Último diagnóstico neste computador: {historico.formatar_data(ultimo['data'])}"
+                                     f" · {ultimo['titulo']} ({ultimo['pontuacao']} de 100)",
+                         font=(FONTE, 9), fg=COR.get(ultimo.get("nivel"), SUAVE), bg=PAINEL, anchor="w", justify="left")
+            r.pack(anchor="w", fill="x")
+            quebrar.append((r, 0))
 
     def _ajustar_nota(self):
         """Reduz a fonte do título da nota (ex.: ATENÇÃO) até caber no espaço disponível."""
@@ -685,9 +760,9 @@ class App:
         if comp and self.historico[-1].get("pontuacao") == nota["pontuacao"]:
             if comp["delta"]:
                 sinal = "+" if comp["delta"] > 0 else ""
-                sub += f"\n{sinal}{comp['delta']} desde {historico.formatar_data(comp['desde'])}"
+                sub += f"\n{sinal}{comp['delta']} desde {historico.formatar_data(comp['desde'])[:5]}"
             else:
-                sub += f"\nIgual a {historico.formatar_data(comp['desde'])}"
+                sub += f"\nIgual a {historico.formatar_data(comp['desde'])[:5]}"
         self.lbl_nota_sub.configure(text=sub)
 
         linhas = []

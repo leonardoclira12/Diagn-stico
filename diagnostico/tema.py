@@ -105,13 +105,23 @@ class Cartao(tk.Frame):
         tk.Frame(self, bg=DESTAQUE, height=3).pack(side="bottom", fill="x")
         tk.Label(self, text=titulo.upper(), font=(FONTE, 10, "bold"), fg=TEXTO, bg=PAINEL,
                  anchor="w").pack(fill="x", padx=16, pady=(14, 2))
+        self.exp = None
         if explicacao:
-            exp = tk.Label(self, text=explicacao, font=(FONTE, 9), fg=SUAVE, bg=PAINEL,
-                           anchor="w", justify="left")
+            exp = self.exp = tk.Label(self, text=explicacao, font=(FONTE, 9), fg=SUAVE, bg=PAINEL,
+                                      anchor="w", justify="left")
             exp.pack(fill="x", padx=16, pady=(0, 8))
             exp.bind("<Configure>", lambda e, w=exp: w.configure(wraplength=max(e.width - 4, 120)))
         self.corpo = tk.Frame(self, bg=PAINEL)
         self.corpo.pack(fill="both", expand=True, padx=16, pady=(0, 10))
+
+    def mostrar_explicacao(self, mostrar):
+        """Esconde a explicação curta quando falta altura (janela pequena ou fonte grande)."""
+        if not self.exp or mostrar == self.exp.winfo_ismapped():
+            return
+        if mostrar:
+            self.exp.pack(fill="x", padx=16, pady=(0, 8), before=self.corpo)
+        else:
+            self.exp.pack_forget()
 
 
 class Anel(tk.Canvas):
