@@ -1,5 +1,6 @@
 """Interface gráfica: tema escuro, menu lateral, nota geral e explicações curtas."""
 import queue
+import socket
 import threading
 import tkinter as tk
 import webbrowser
@@ -8,14 +9,14 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
-from . import __version__, analise, apresentacao, atalhos, monitor, relatorio, tema
+from . import __version__, analise, apresentacao, atalhos, historico, monitor, relatorio, tema
 from .coleta import coletar_tudo
 from .coletores import limpeza
-from .tema import (BG, BORDA, COR, DESTAQUE, FONTE, MENU, PAINEL, PAINEL2, SUAVE, TEXTO, Anel, Botao,
+from .tema import (BG, BORDA, COR, DESTAQUE, FONTE, MENU, PAINEL, PAINEL2, SUAVE, TEXTO, Anel, BarrasNota, Botao,
                    Cartao, Grafico, Rolavel, cor_por_uso, criar_texto, escrever)
 
 PAGINAS = ["Resumo", "Inicialização", "Discos", "Bateria", "Energia", "Temperatura", "Rede", "Sistema", "Segurança",
-           "Hardware", "Monitoramento", "Processos", "Limpeza", "Ferramentas", "Relatório"]
+           "Hardware", "Monitoramento", "Processos", "Limpeza", "Ferramentas", "Histórico", "Relatório"]
 PAGINAS_TEXTO = ["Inicialização", "Discos", "Bateria", "Energia", "Temperatura", "Rede", "Sistema", "Segurança", "Hardware",
                  "Processos", "Relatório"]
 # Botões de atalho mostrados dentro de cada página (só os que existem no sistema atual)
@@ -47,6 +48,7 @@ EXPLICACAO = {
     "Processos": "Programas que mais usam processador e memória neste momento.",
     "Limpeza": "Arquivos temporários ocupam espaço e podem ser apagados com segurança.",
     "Relatório": "Todos os resultados, no mesmo texto do arquivo salvo.",
+    "Histórico": "A nota de cada diagnóstico feito neste computador e o que mudou desde o anterior. Fica salvo só aqui.",
 }
 VAZIO = {
     "Inicialização": "Execute o diagnóstico para ver os programas que abrem com o sistema.",
@@ -88,6 +90,8 @@ class App:
         self.itens_limpeza = None
         self.vars_limpeza = {}
         self.textos, self.paginas, self.menu_itens = {}, {}, {}
+        self.registrar_historico = False
+        self.historico = historico.do_computador(historico.carregar(), socket.gethostname())
 
         root.title(f"Diagnóstico v{__version__}")
         root.geometry("1120x740")
@@ -116,6 +120,7 @@ class App:
         self._criar_monitoramento()
         self._criar_limpeza()
         self._criar_ferramentas()
+        self._criar_historico()
         self.mostrar_pagina("Resumo")
 
     # ================= estrutura =================
@@ -124,16 +129,16 @@ class App:
         menu.grid(row=0, column=0, sticky="ns")
         menu.pack_propagate(False)
         tk.Label(menu, text="DIAGNÓSTICO", fg=DESTAQUE, bg=MENU, font=(FONTE, 14, "bold"),
-                 anchor="w").pack(fill="x", padx=22, pady=(24, 0))
+                 anchor="w").pack(fill="x", padx=22, pady=(20, 0))
         tk.Label(menu, text="do seu computador", fg=SUAVE, bg=MENU, font=(FONTE, 9),
-                 anchor="w").pack(fill="x", padx=22, pady=(0, 24))
+                 anchor="w").pack(fill="x", padx=22, pady=(0, 14))
         for nome in PAGINAS:
             linha = tk.Frame(menu, bg=MENU, cursor="hand2")
             linha.pack(fill="x")
             barra = tk.Frame(linha, bg=MENU, width=3)
             barra.pack(side="left", fill="y")
             rot = tk.Label(linha, text=nome, bg=MENU, fg=SUAVE, font=(FONTE, 10), anchor="w",
-                           padx=19, pady=9, cursor="hand2")
+                           padx=19, pady=6, cursor="hand2")
             rot.pack(side="left", fill="x", expand=True)
             for w in (linha, rot, barra):
                 w.bind("<Button-1>", lambda _e, n=nome: self.mostrar_pagina(n))
@@ -364,6 +369,24 @@ class App:
                      text="Alguns dados (registro de eventos, tempo de inicialização) só aparecem com permissão de administrador."
                      ).pack(fill="x", pady=(6, 4))
 
+    def _criar_historico(self):
+        p = self._nova_pagina("Histórico")
+        p.columnconfigure(0, weight=1)
+        p.rowconfigure(1, weight=1)
+        c = Cartao(p, "Evolução da nota", EXPLICACAO["Histórico"])
+        c.grid(row=0, column=0, sticky="ew")
+        self.barras = BarrasNota(c.corpo)
+        self.barras.pack(fill="x")
+        r = Cartao(p, "O que mudou")
+        r.grid(row=1, column=0, sticky="nsew", pady=(12, 0))
+        self.textos["Histórico"] = criar_texto(r.corpo)
+        self.textos["Histórico"].quadro.pack(fill="both", expand=True)
+        self._atualizar_historico()
+
+    def _atualizar_historico(self):
+        self.barras.definir(self.historico)
+        escrever(self.textos["Histórico"], historico.linhas_historico(self.historico))
+
     def _abrir_atalho(self, id_):
         if not atalhos.abrir(id_):
             messagebox.showwarning("Não foi possível abrir", "Não consegui abrir essa ferramenta neste computador.")
@@ -433,7 +456,15 @@ class App:
         self.lbl_nota.configure(text=nota["titulo"], fg=cor)
         self.root.update_idletasks()
         self._ajustar_nota()
-        self.lbl_nota_sub.configure(text=apresentacao.descrever_nota(nota))
+        sub = apresentacao.descrever_nota(nota)
+        comp = historico.comparar(*self.historico[-2:]) if len(self.historico) >= 2 else None
+        if comp and self.historico[-1].get("pontuacao") == nota["pontuacao"]:
+            if comp["delta"]:
+                sinal = "+" if comp["delta"] > 0 else ""
+                sub += f"\n{sinal}{comp['delta']} desde {historico.formatar_data(comp['desde'])}"
+            else:
+                sub += f"\nIgual a {historico.formatar_data(comp['desde'])}"
+        self.lbl_nota_sub.configure(text=sub)
 
         linhas = []
         for a in achados:
@@ -470,6 +501,8 @@ class App:
         conteudo = apresentacao.abas(d)
         conteudo["Relatório"] = apresentacao.montar_linhas(d)
         for nome, t in self.textos.items():
+            if nome == "Histórico":
+                continue  # atualizado por _atualizar_historico
             if nome == "Monitoramento":
                 linhas_m = conteudo.get(nome)
                 if linhas_m:
@@ -527,6 +560,7 @@ class App:
     def _concluir(self, msg):
         self._ocupado(False)
         if msg[0] == "erro":
+            self.registrar_historico = False
             self.status.configure(text="Erro.")
             messagebox.showerror("Erro", msg[1])
             return
@@ -535,6 +569,13 @@ class App:
             self.ao_fim(msg[1])
             return
         self.dados = msg[1]
+        if self.registrar_historico:
+            self.registrar_historico = False
+            achados = analise.analisar(self.dados)
+            registro = historico.registrar(self.dados, achados, analise.resumo_nota(achados))
+            if registro:
+                self.historico.append(registro)
+                self._atualizar_historico()
         self._atualizar()
         self.mostrar_pagina(self.aba_final)
         self.btn_salvar.configure(state="normal")
@@ -551,6 +592,7 @@ class App:
                 d["limpeza"] = itens
             return d
 
+        self.registrar_historico = True
         self._rodar(alvo, "Coletando dados e testando a rede (alguns segundos)...")
 
     def monitorar(self):

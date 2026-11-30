@@ -181,6 +181,46 @@ class Grafico(tk.Canvas):
             self.create_line(*pontos, fill=self.cor, width=2)
 
 
+class BarrasNota(tk.Canvas):
+    """Barras com a nota de cada diagnóstico (mais antigo à esquerda), coloridas pelo nível."""
+
+    def __init__(self, master, altura=170):
+        super().__init__(master, height=altura, bg=PAINEL, highlightthickness=0)
+        self.registros = []
+        self.bind("<Configure>", lambda _e: self.desenhar())
+
+    def definir(self, registros):
+        self.registros = list(registros)[-20:]
+        self.desenhar()
+
+    def desenhar(self):
+        self.delete("all")
+        w, h = self.winfo_width(), self.winfo_height()
+        if w < 80 or h < 60:
+            return
+        esq, dir_, topo, base = 34, 8, 18, h - 22
+        for valor in (0, 60, 90, 100):
+            y = base - (base - topo) * valor / 100
+            self.create_line(esq, y, w - dir_, y, fill=TRILHO, dash=() if valor in (0, 100) else (2, 4))
+            if valor != 100:  # o 100 fica colado no 90; a linha de cima já marca o máximo
+                self.create_text(esq - 6, y, anchor="e", text=str(valor), font=(FONTE, 7), fill=SUAVE)
+        if not self.registros:
+            self.create_text(w / 2, (topo + base) / 2, text="Sem diagnósticos salvos ainda",
+                             font=(FONTE, 10), fill=SUAVE)
+            return
+        n = len(self.registros)
+        largura = (w - esq - dir_) / max(n, 6)
+        for i, r in enumerate(self.registros):
+            x0 = esq + i * largura + largura * 0.2
+            x1 = x0 + largura * 0.6
+            y = base - (base - topo) * max(r["pontuacao"], 2) / 100
+            self.create_rectangle(x0, y, x1, base, fill=COR.get(r.get("nivel"), COR["neutro"]), outline="")
+            self.create_text((x0 + x1) / 2, y - 7, text=str(r["pontuacao"]), font=(FONTE, 8, "bold"), fill=TEXTO)
+            data = str(r.get("data", ""))
+            rotulo = f"{data[8:10]}/{data[5:7]}" if len(data) >= 10 else ""
+            self.create_text((x0 + x1) / 2, base + 11, text=rotulo, font=(FONTE, 7), fill=SUAVE)
+
+
 def criar_texto(master, altura=None):
     """Área de texto somente leitura, no tema escuro, com rolagem e as cores de status."""
     quadro = tk.Frame(master, bg=PAINEL)
