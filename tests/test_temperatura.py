@@ -43,11 +43,50 @@ def test_nvidia_smi():
 def test_mac_pmset_therm():
     saida = "Note: No thermal warning level has been recorded\nCPU_Scheduler_Limit \t= 100\nCPU_Speed_Limit \t= 80\n"
     t = temperatura.interpretar_pmset_therm(saida)
-    assert t["limite_velocidade_pct"] == 80
+    assert t["freio"] == {"limite_pct": 80, "motivos": ["calor"]}
     assert analise.analisar_temperatura(t)[0]["nivel"] == ATENCAO
-    assert temperatura.interpretar_pmset_therm("Note: No CPU power status has been recorded")["limite_velocidade_pct"] is None
+    assert temperatura.interpretar_pmset_therm("Note: No CPU power status has been recorded")["freio"] is None
 
 
 def test_sem_sensor_nao_gera_achado():
     assert analise.analisar_temperatura({"zonas": [], "limite_velocidade_pct": None, "gpus": []}) == []
     assert analise.analisar_temperatura(None) == []
+
+
+def test_freio_do_processador_por_energia_nao_e_problema():
+    """Caso real deste notebook: limitado a 90% por limite de energia (bit 2), zona térmica parada em 27,85 °C."""
+    t = temperatura.interpretar_windows({"lido": True, "zonas": {"nome": "\\_TZ.TZ00", "dk": 3010, "limite": 100},
+                                         "freio": {"limite": 90, "motivos": 2, "desempenho": 201}})
+    assert t["freio"] == {"limite_pct": 90, "motivos": ["energia"]}
+    assert [a["nivel"] for a in analise.analisar_temperatura(t)] == [OK]
+
+
+def test_freio_do_processador_por_calor_mesmo_com_zona_parada():
+    t = temperatura.interpretar_windows({"lido": True, "zonas": {"nome": "\\_TZ.TZ00", "dk": 3010, "limite": 100},
+                                         "freio": {"limite": 62, "motivos": 3}})
+    assert t["freio"]["motivos"] == ["calor", "energia"]
+    achado = analise.analisar_temperatura(t)[0]
+    assert achado["titulo"] == "Processador freado por calor"
+    assert achado["nivel"] == FALHA
+    assert "62%" in achado["detalhe"]
+
+
+def test_resumo_do_freio_no_monitoramento():
+    amostras = [(90, 2)] * 6 + [(55, 3)] * 4   # 40% do tempo freado por calor, chegando a 55%
+    r = temperatura.resumir_amostras_freio(amostras)
+    assert r == {"amostras": 10, "calor_tempo_pct": 40, "calor_limite_min": 55, "energia_tempo_pct": 100,
+                 "limite_min": 55}
+    assert temperatura.resumir_amostras_freio([]) is None
+
+
+def test_regra_do_monitoramento_com_calor():
+    base = {"duracao_s": 60, "cpu_media": 80, "cpu_pico": 100, "cpu_tempo_saturada_pct": 5, "ram_media": 40,
+            "ram_pico": 50, "ram_tempo_alta_pct": 0, "disco_media_mb_s": 1, "disco_pico_mb_s": 2, "top_cpu": [],
+            "top_ram": []}
+    def titulo_nivel(freio):
+        return {a["titulo"]: a["nivel"] for a in analise.analisar_monitor(dict(base, freio=freio))}
+    assert titulo_nivel({"calor_tempo_pct": 40, "calor_limite_min": 55})[
+        "Processador freado por calor durante o monitoramento"] == FALHA
+    assert titulo_nivel({"calor_tempo_pct": 10, "calor_limite_min": 80})["Freio por calor durante o monitoramento"] == ATENCAO
+    assert titulo_nivel({"calor_tempo_pct": 0, "calor_limite_min": None})["Calor no monitoramento"] == OK
+    assert "Calor no monitoramento" not in titulo_nivel(None)

@@ -239,10 +239,23 @@ def secao_temperatura(d):
     if not t:
         out.append(("   Não foi possível ler as temperaturas neste sistema.\n", ""))
         return out
+    freio = t.get("freio")
+    if freio:
+        motivos = freio.get("motivos", [])
+        if "calor" in motivos:
+            out.append((f" Freio do processador ....... {freio['limite_pct']}% do desempenho, por CALOR\n", "atencao"))
+        elif motivos:
+            nomes = {"energia": "limite de energia (normal em notebook)", "dependencia": "outro componente"}
+            out.append((f" Freio do processador ....... {freio['limite_pct']}% do desempenho, por "
+                        f"{', '.join(nomes.get(m, m) for m in motivos)}\n", ""))
+        else:
+            out.append((" Freio do processador ....... nenhum\n", ""))
+        out.append(("   Informado pelo próprio processador ao Windows. O calor costuma aparecer com o computador\n"
+                    "   trabalhando pesado: use o Monitoramento para acompanhar.\n", "suave"))
     limite = t.get("limite_velocidade_pct")
     if limite is not None:
         txt = "normal (100%)" if limite >= 100 else f"REDUZIDA para {limite}% por causa do calor"
-        out.append((f" Velocidade do processador ... {txt}\n", "" if limite >= 100 else "atencao"))
+        out.append((f" Limite da zona térmica ..... {txt}\n", "" if limite >= 100 else "atencao"))
     for z in t.get("zonas", []):
         if z.get("fixo"):
             out.append((f" Zona térmica {z['nome']:<10} {z['temp_c']} °C (valor fixo do firmware, não é medição real)\n", "suave"))
@@ -329,6 +342,15 @@ def secao_hardware(d):
     return out
 
 
+def _linha_freio_monitor(f):
+    if not f:
+        return []
+    if f["calor_tempo_pct"]:
+        return [(f" Calor ..... freado por calor em {f['calor_tempo_pct']}% do tempo "
+                 f"(mínimo {f['calor_limite_min']}% do desempenho)\n", "atencao")]
+    return [(" Calor ..... sem freio por calor\n", "")]
+
+
 def secao_monitor(d):
     m = d.get("monitor")
     if not m:
@@ -337,6 +359,7 @@ def secao_monitor(d):
            (f" CPU ....... média {m['cpu_media']}%  pico {m['cpu_pico']}%\n", ""),
            (f" RAM ....... média {m['ram_media']}%  pico {m['ram_pico']}%\n", ""),
            (f" Disco ..... média {m['disco_media_mb_s']} MB/s  pico {m['disco_pico_mb_s']} MB/s\n", ""),
+           *_linha_freio_monitor(m.get("freio")),
            ("\n Processos que mais usaram CPU (média):\n", "")]
     for p in m["top_cpu"]:
         out.append((f"   {p['nome'][:28]:<28} {p['cpu_media']:>5}%\n", ""))

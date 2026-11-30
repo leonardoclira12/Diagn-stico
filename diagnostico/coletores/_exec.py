@@ -24,6 +24,17 @@ def powershell(script, timeout=30):
                      "-Command", _PREFIXO + script], timeout)
 
 
+def processo_powershell(script):
+    """Inicia um PowerShell que fica rodando e escrevendo linhas (quem chama lê .stdout e encerra com .kill())."""
+    try:
+        return subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                 "-Command", _PREFIXO + script], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                                creationflags=_FLAGS)
+    except OSError:
+        return None
+
+
 def interpretar_json(texto):
     """Extrai JSON de uma saída que pode ter lixo antes (avisos, BOM). None se não houver."""
     texto = (texto or "").strip()
