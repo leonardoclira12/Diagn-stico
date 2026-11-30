@@ -95,8 +95,9 @@ class JanelaLista(tk.Toplevel):
     def __init__(self, master, titulo, explicacao):
         super().__init__(master, bg=PAINEL)
         self.title(titulo)
-        self.geometry("620x520")
-        self.minsize(480, 360)
+        f = escala_da_tela(master)
+        self.geometry(f"{int(620 * f)}x{int(520 * f)}")
+        self.minsize(int(480 * f), int(360 * f))
         self.transient(master)
         tk.Label(self, text=titulo.upper(), font=(FONTE, 11, "bold"), fg=TEXTO, bg=PAINEL, anchor="w").pack(
             fill="x", padx=18, pady=(16, 2))
@@ -144,8 +145,11 @@ class App:
         self.historico = historico.do_computador(historico.carregar(), socket.gethostname())
 
         root.title(f"Diagnóstico v{__version__}")
-        root.geometry("1120x740")
-        root.minsize(1040, 640)
+        # Tamanho da janela acompanha a escala da tela (125%, 150%), sem passar do tamanho do monitor
+        self.escala = f = escala_da_tela(root)
+        tela_l, tela_a = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry(f"{min(int(1120 * f), int(tela_l * 0.94))}x{min(int(740 * f), int(tela_a * 0.88))}")
+        root.minsize(min(int(1040 * f), int(tela_l * 0.9)), min(int(640 * f), int(tela_a * 0.85)))
         root.configure(bg=BG)
         tema.aplicar_estilo(root)
         root.columnconfigure(1, weight=1)
@@ -175,7 +179,7 @@ class App:
 
     # ================= estrutura =================
     def _criar_menu(self):
-        menu = tk.Frame(self.root, bg=MENU, width=214)
+        menu = tk.Frame(self.root, bg=MENU, width=int(214 * self.escala))
         menu.grid(row=0, column=0, sticky="ns")
         menu.pack_propagate(False)
         tk.Label(menu, text="DIAGNÓSTICO", fg=DESTAQUE, bg=MENU, font=(FONTE, 14, "bold"),
@@ -986,19 +990,51 @@ def nome_curto_cpu(nome):
 
 
 def aplicar_icone(root):
-    """Ícone na barra de título e na barra de tarefas (Windows) ou no Dock (Mac)."""
+    """Ícone na barra de título e na barra de tarefas (Windows) ou no Dock (Mac).
+
+    Passa um desenho para cada tamanho: o sistema escolhe o mais próximo em vez de encolher um só (borrado)."""
     pasta = Path(__file__).parent / "recursos"
     try:
         if platform.system() == "Windows":
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Diagnostico.App")
             root.iconbitmap(default=str(pasta / "icone.ico"))
-        root.iconphoto(True, tk.PhotoImage(file=str(pasta / "icone.png")))
+        imagens = [tk.PhotoImage(file=str(pasta / f"icone-{t}.png")) for t in (256, 128, 64, 48, 32, 24, 16)
+                   if (pasta / f"icone-{t}.png").exists()]
+        if imagens:
+            root._icones = imagens  # mantém as imagens vivas enquanto a janela existir
+            root.iconphoto(True, *imagens)
     except (tk.TclError, OSError, AttributeError):
         pass  # sem ícone o app funciona do mesmo jeito
 
 
+def ativar_nitidez():
+    """Windows: avisa que o app sabe lidar com a escala da tela (125%, 150%...).
+
+    Sem isso o Windows desenha a janela em 100% e amplia como uma foto, o que deixa textos e ícone embaçados.
+    Precisa ser chamado antes de criar a janela."""
+    if platform.system() != "Windows":
+        return
+    import ctypes
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Windows 8.1 ou mais novo
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except (AttributeError, OSError):
+            pass
+
+
+def escala_da_tela(root):
+    """1.0 em 100%, 1.25 em 125%... (no Mac o sistema já cuida disso e o valor fica em 1)."""
+    try:
+        return max(1.0, root.winfo_fpixels("1i") / 96)
+    except tk.TclError:
+        return 1.0
+
+
 def main():
+    ativar_nitidez()
     root = tk.Tk()
     aplicar_icone(root)
     App(root)
