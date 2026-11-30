@@ -138,7 +138,7 @@ O executável é gerado automaticamente pelo **GitHub Actions** a cada atualiza�
    - **Windows:** `Diagnostico.exe`. Se aparecer o aviso azul do SmartScreen, clique em **Mais informações → Executar assim mesmo** (o programa não é assinado digitalmente).
    - **Mac:** o `.zip` baixado contém outro `Diagnostico-Mac.zip`; extraia-o e abra o app com **clique direito → Abrir** na primeira vez.
 
-> O repositório é privado: é preciso estar logado no GitHub com acesso a ele para ver a aba Actions.
+> Para baixar os arquivos da aba **Artifacts** é preciso estar logado no GitHub.
 
 ### Opção B: rodar a partir do código-fonte
 
@@ -334,10 +334,12 @@ Cada atualização na `main` dispara o workflow [`build.yml`](.github/workflows/
 
 ## 11. 👥 Equipe e contexto acadêmico
 
-| Integrante | Responsabilidades |
-|------------|-------------------|
-| **Leonardo** `[acrescentar sobrenome e matrícula]` | Concepção, desenvolvimento e documentação |
-| `[demais integrantes, se houver]` | |
+| Integrante | RA | Responsabilidades |
+|------------|----|-------------------|
+| **Leonardo Custodio De Lira** | 3024100370 | *a definir* |
+| **Zaiin De Carvalho Lieb** | 3024100756 | *a definir* |
+| **Gabriel Costa Viana** | 3023100497 | *a definir* |
+| **Julia Lima De Oliveira** | 3024102544 | *a definir* |
 
 - **Disciplina:** Projetos – Desenvolvimento de Software para a Sociedade
 - **Modalidade:** projeto novo
