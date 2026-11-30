@@ -11,14 +11,14 @@ from .coletores import limpeza
 from .tema import (BG, BORDA, COR, DESTAQUE, FONTE, MENU, PAINEL, PAINEL2, SUAVE, TEXTO, Anel, Botao,
                    Cartao, Grafico, Rolavel, cor_por_uso, criar_texto, escrever)
 
-PAGINAS = ["Resumo", "Inicialização", "Discos", "Bateria", "Rede", "Sistema", "Segurança", "Hardware",
+PAGINAS = ["Resumo", "Inicialização", "Discos", "Bateria", "Energia", "Rede", "Sistema", "Segurança", "Hardware",
            "Monitoramento", "Processos", "Limpeza", "Ferramentas", "Relatório"]
-PAGINAS_TEXTO = ["Inicialização", "Discos", "Bateria", "Rede", "Sistema", "Segurança", "Hardware",
+PAGINAS_TEXTO = ["Inicialização", "Discos", "Bateria", "Energia", "Rede", "Sistema", "Segurança", "Hardware",
                  "Processos", "Relatório"]
 # Botões de atalho mostrados dentro de cada página (só os que existem no sistema atual)
 ATALHOS_PAGINA = {
     "Inicialização": ["inicializacao"], "Discos": ["armazenamento", "disco"], "Rede": ["rede"],
-    "Sistema": ["atualizacoes", "dispositivos", "eventos"], "Segurança": ["seguranca"], "Processos": ["tarefas"],
+    "Sistema": ["atualizacoes", "dispositivos", "eventos"], "Energia": ["eventos"], "Segurança": ["seguranca"], "Processos": ["tarefas"],
 }
 DURACOES = ["30 segundos", "1 minuto", "2 minutos", "5 minutos", "10 minutos"]
 
@@ -33,6 +33,7 @@ EXPLICACAO = {
     "Inicialização": "Programas que abrem sozinhos ao ligar e quanto tempo o sistema levou para iniciar. Quanto mais programas, mais demora.",
     "Discos": "SSD é muito mais rápido que HD. A saúde indica se o disco está falhando.",
     "Bateria": "Saúde é quanto da capacidade original ainda resta. Abaixo de 80%, a duração cai bastante.",
+    "Energia": "Desligamentos inesperados dos últimos 30 dias e a causa provável de cada um, e se o carregador está oscilando.",
     "Rede": "Latência é o tempo de resposta (menor é melhor). DNS traduz o nome de um site em endereço.",
     "Sistema": "Atualizações pendentes, dispositivos com driver com defeito e erros graves recentes (telas azuis, desligamentos).",
     "Segurança": "Antivírus e firewall protegem contra vírus e invasões. Desligados ou desatualizados, o computador fica exposto.",
@@ -47,6 +48,7 @@ VAZIO = {
     "Inicialização": "Execute o diagnóstico para ver os programas que abrem com o sistema.",
     "Discos": "Execute o diagnóstico para ver tipo e saúde dos discos.",
     "Bateria": "Execute o diagnóstico para ver a bateria.",
+    "Energia": "Execute o diagnóstico para ver os desligamentos inesperados.",
     "Sistema": "Execute o diagnóstico para ver atualizações, drivers e erros recentes.",
     "Segurança": "Execute o diagnóstico para ver antivírus e firewall.",
     "Hardware": "Execute o diagnóstico para ver as peças do computador.",
@@ -58,6 +60,7 @@ TITULO_CARTAO = {
     "Inicialização": "Programas que abrem com o sistema",
     "Discos": "Discos e partições",
     "Bateria": "Estado da bateria",
+    "Energia": "Desligamentos inesperados e carregador",
     "Sistema": "Atualizações, drivers e erros recentes",
     "Segurança": "Antivírus e firewall",
     "Hardware": "Peças do computador",
