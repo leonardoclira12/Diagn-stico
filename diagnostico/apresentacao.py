@@ -266,7 +266,7 @@ def secao_temperatura(d):
         rpm = f", ventoinha {g['ventoinha_rpm']} RPM" if g.get("ventoinha_rpm") else ""
         out.append((f" Vídeo: {g['nome']} ... {g['temp_c']} °C{extra}{rpm}\n", _nivel_temp(g["temp_c"], 85, 95)))
     if not any(not z.get("fixo") for z in t.get("zonas", [])) and not t.get("gpus"):
-        out.append(("   Este computador não informa temperaturas ao sistema sem programas do fabricante.\n"
+        out.append(("   Este computador não informa a temperatura em graus ao sistema sem programas do fabricante.\n"
                     "   Placas de vídeo integradas e a maioria dos notebooks não expõem esse dado.\n", "suave"))
     return out
 

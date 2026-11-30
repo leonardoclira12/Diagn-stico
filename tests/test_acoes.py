@@ -37,7 +37,7 @@ def test_desativados_nao_contam_na_regra():
 
 
 def test_processos_essenciais_sao_protegidos():
-    for nome in ("explorer.exe", "csrss.exe", "svchost.exe", "WindowServer", "kernel_task"):
+    for nome in ("explorer.exe", "csrss.exe", "svchost.exe", "MemCompression", "WindowServer", "kernel_task"):
         assert acoes.processo_protegido(nome, 1234)
     assert acoes.processo_protegido("qualquer", 4)
     assert not acoes.processo_protegido("chrome.exe", 1234)

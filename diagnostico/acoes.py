@@ -21,7 +21,7 @@ SO = platform.system()
 # Processos que não podem ser encerrados pelo app (derrubariam o sistema ou a sessão).
 PROTEGIDOS = {
     "system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe",
-    "lsaiso.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe", "explorer.exe", "memory compression",
+    "lsaiso.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe", "explorer.exe", "memory compression", "memcompression",
     "secure system", "msmpeng.exe", "sihost.exe", "ctfmon.exe", "spoolsv.exe", "audiodg.exe",
     "kernel_task", "launchd", "windowserver", "loginwindow", "finder", "dock", "systemuiserver", "kextd",
     "systemd", "init", "xorg", "gnome-shell",
