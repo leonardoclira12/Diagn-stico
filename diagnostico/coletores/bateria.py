@@ -49,14 +49,46 @@ def interpretar_relatorio_windows(xml_texto):
     }
 
 
+OSCILACAO_MAX_S = 60  # trecho na tomada/bateria mais curto que isso, entre dois do outro tipo, é oscilação
+
+
+def interpretar_uso_recente(xml_texto):
+    """Conta quantas vezes o carregador "piscou" (tomada → bateria → tomada em menos de 1 minuto, ou o
+    contrário). Isso aponta mau contato no cabo, no conector ou na fonte. Usa a seção RecentUsage do XML."""
+    raiz = ET.fromstring(xml_texto)
+    trechos = []
+    for el in raiz.iter():
+        if el.tag.split("}")[-1] != "UsageEntry" or el.get("EntryType") not in ("Active", "ConnectedStandby"):
+            continue
+        try:
+            duracao_s = int(el.get("Duration") or 0) / 1e7  # unidades de 100 ns
+        except ValueError:
+            duracao_s = 0
+        trechos.append({"ac": el.get("Ac") == "1", "duracao_s": duracao_s, "quando": el.get("LocalTimestamp")})
+    oscilacoes, ultima = 0, None
+    for ant, atual, prox in zip(trechos, trechos[1:], trechos[2:]):
+        if atual["duracao_s"] < OSCILACAO_MAX_S and ant["ac"] == prox["ac"] != atual["ac"]:
+            oscilacoes += 1
+            ultima = atual["quando"]
+    if ultima:
+        ultima = ultima.replace("T", " ")[:16]
+    return {"oscilacoes": oscilacoes, "oscilacao_ultima": ultima}
+
+
 def _windows():
     with tempfile.TemporaryDirectory() as pasta:
         arq = os.path.join(pasta, "bateria.xml")
-        _executar(["powercfg", "/batteryreport", "/output", arq, "/xml", "/duration", "1"])
+        _executar(["powercfg", "/batteryreport", "/output", arq, "/xml", "/duration", "7"])
         if not os.path.exists(arq):
             return {}
         with open(arq, encoding="utf-8", errors="ignore") as f:
-            return interpretar_relatorio_windows(f.read())
+            xml = f.read()
+        info = interpretar_relatorio_windows(xml)
+        try:
+            info.update(interpretar_uso_recente(xml))
+        except ET.ParseError:
+            pass
+        return info
 
 
 def interpretar_perfil_mac(json_texto):
@@ -112,6 +144,8 @@ def coletar():
         "condicao": None,
         "capacidade_projeto_mwh": None,
         "capacidade_atual_mwh": None,
+        "oscilacoes": None,
+        "oscilacao_ultima": None,
     }
     try:
         extra = _windows() if SO == "Windows" else _mac() if SO == "Darwin" else _linux()

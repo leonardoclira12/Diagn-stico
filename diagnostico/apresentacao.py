@@ -188,6 +188,50 @@ def secao_eventos(d):
     return out
 
 
+EXPLICA_QUEDA = {
+    "energia": "apagou de uma vez (tomada, carregador, bateria, placa ou calor)",
+    "botao": "travou e foi desligado segurando o botão",
+    "tela_azul": "tela azul (erro grave do sistema)",
+    "suspensao": "caiu ao suspender ou ao voltar da suspensão",
+    "temperatura": "o hardware desligou por excesso de calor",
+    "travamento": "o sistema parou de responder",
+    "outro": "causa não identificada",
+}
+
+
+def secao_energia(d):
+    if "energia" not in d:
+        return []
+    e = d["energia"]
+    out = [("\nDESLIGAMENTOS INESPERADOS (30 dias)\n", "titulo")]
+    if not e:
+        out.append(("   Não foi possível ler os registros neste sistema.\n", ""))
+    else:
+        if e.get("desligamentos_normais") is not None:
+            out.append((f" Desligamentos normais (pelo menu) ... {e['desligamentos_normais']}\n", ""))
+        out.append((f" Desligamentos inesperados ........... {len(e['quedas'])}\n", ""))
+        for tipo, n in e["contagem"].items():
+            if n:
+                out.append((f"   {energia_nome(tipo):<36} {n}\n", "falha" if tipo in ("energia", "temperatura") else "atencao"))
+        if e["quedas"]:
+            out.append(("\n Quando aconteceu:\n", ""))
+        for q in e["quedas"][:15]:
+            cod = f" [{q['codigo']}]" if q.get("codigo") else ""
+            out.append((f"   {q['quando']}  {EXPLICA_QUEDA[q['tipo']]}{cod}\n", ""))
+    b = d.get("bateria") or {}
+    if b.get("presente") and b.get("oscilacoes") is not None:
+        out.append(("\nCARREGADOR (7 dias)\n", "titulo"))
+        ult = f" (última em {b['oscilacao_ultima']})" if b.get("oscilacao_ultima") else ""
+        out.append((f" Oscilações tomada/bateria ... {b['oscilacoes']}{ult}\n", "atencao" if b["oscilacoes"] >= 3 else ""))
+        out.append(("   Oscilação = a energia trocou de tomada para bateria e voltou em menos de 1 minuto.\n", "suave"))
+    return out
+
+
+def energia_nome(tipo):
+    from .coletores.energia import NOMES
+    return NOMES.get(tipo, tipo)
+
+
 def secao_boot(d):
     if "boot" not in d:
         return []
@@ -278,7 +322,7 @@ def secao_processos(d):
 
 
 def montar_linhas(d):
-    return secao_inventario(d) + secao_diagnostico(d) + secao_inicializacao(d) + secao_bateria(d) + secao_rede(d) + secao_limpeza(d) + secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d) + secao_boot(d) + secao_seguranca(d) + secao_hardware(d) + secao_monitor(d) + secao_processos(d)
+    return secao_inventario(d) + secao_diagnostico(d) + secao_inicializacao(d) + secao_bateria(d) + secao_rede(d) + secao_limpeza(d) + secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d) + secao_energia(d) + secao_boot(d) + secao_seguranca(d) + secao_hardware(d) + secao_monitor(d) + secao_processos(d)
 
 
 def montar_texto(d):
@@ -292,6 +336,7 @@ def abas(d):
         "Inicialização": secao_inicializacao(d) + secao_boot(d),
         "Discos": secao_discos(d),
         "Bateria": secao_bateria(d),
+        "Energia": secao_energia(d),
         "Rede": secao_rede(d),
         "Sistema": secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d),
         "Segurança": secao_seguranca(d),

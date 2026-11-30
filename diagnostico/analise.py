@@ -267,7 +267,64 @@ def analisar_dispositivos(d):
                     "Abra o Gerenciador de Dispositivos e atualize ou reinstale o driver.")]
 
 
-def analisar_eventos(e):
+def analisar_energia(e):
+    """Desligamentos inesperados (30 dias) separados pela causa provável."""
+    if not e:
+        return []
+    c, dias = e["contagem"], e["dias"]
+
+    def ultima(tipo):
+        datas = [q["quando"] for q in e["quedas"] if q["tipo"] == tipo]
+        return f" (última em {max(datas)})" if datas else ""
+
+    out = []
+    n = c.get("energia", 0)
+    if n:
+        out.append(_achado(FALHA if n >= 3 else ATENCAO, "Desligamentos por perda de energia",
+                           f"{n} vez(es) em {dias} dias{ultima('energia')}. O computador apagou de uma vez, "
+                           "sem tela azul e sem ninguém segurar o botão.",
+                           "Verifique tomada, filtro de linha e carregador (em notebook, teste outro carregador). "
+                           "Se continuar, pode ser bateria, placa ou superaquecimento: leve à assistência técnica."))
+    if c.get("temperatura"):
+        out.append(_achado(FALHA, "Desligamentos por superaquecimento",
+                           f"{c['temperatura']} vez(es) em {dias} dias{ultima('temperatura')}.",
+                           "Limpe as saídas de ar e a ventoinha e não use o notebook sobre cama ou almofada."))
+    if c.get("botao", 0) >= 2:
+        out.append(_achado(ATENCAO, "Travamentos resolvidos no botão de energia",
+                           f"{c['botao']} vezes em {dias} dias{ultima('botao')} o computador travou e foi desligado "
+                           "segurando o botão.",
+                           "Travamentos completos costumam vir de driver, memória RAM, disco ou superaquecimento."))
+    if c.get("suspensao", 0) >= 2:
+        out.append(_achado(ATENCAO, "Falhas ao suspender ou voltar da suspensão",
+                           f"{c['suspensao']} vezes em {dias} dias{ultima('suspensao')}.",
+                           "Atualize o BIOS e os drivers de vídeo e de chipset no site do fabricante."))
+    if c.get("travamento", 0):
+        out.append(_achado(ATENCAO, "O sistema parou de responder e reiniciou",
+                           f"{c['travamento']} vez(es) em {dias} dias{ultima('travamento')}.",
+                           "Atualize o sistema e verifique a memória e o disco."))
+    if not out:
+        total = sum(c.values())
+        texto = (f"Nenhuma queda de energia nos últimos {dias} dias." if not total
+                 else f"{total} desligamento(s) inesperado(s) em {dias} dias, sem padrão preocupante.")
+        out.append(_achado(OK, "Desligamentos inesperados", texto))
+    return out
+
+
+def analisar_carregador(b):
+    """Carregador que conecta e desconecta sozinho (mau contato), visto no relatório de bateria."""
+    if not b or not b.get("presente") or b.get("oscilacoes") is None:
+        return None
+    n = b["oscilacoes"]
+    if n >= 3:
+        quando = f" (última em {b['oscilacao_ultima']})" if b.get("oscilacao_ultima") else ""
+        return _achado(ATENCAO, "Carregador oscilando",
+                       f"Nos últimos 7 dias a energia alternou entre tomada e bateria em segundos {n} vezes{quando}.",
+                       "Sinal de mau contato: confira cabo, conector e tomada e, se possível, teste outro carregador.")
+    return _achado(OK, "Carregador", "Conexão com a tomada estável nos últimos 7 dias.")
+
+
+def analisar_eventos(e, com_energia=False):
+    """Erros recentes. Com a análise de energia ativa, os desligamentos ficam por conta dela."""
     if not e:
         return []
     def n(c):
@@ -281,7 +338,7 @@ def analisar_eventos(e):
         out.append(_achado(FALHA, "Falhas graves do sistema (tela azul ou kernel panic)",
                            f"{n('falhas_sistema')} nos últimos {dias} dias{quando('falhas_sistema')}.",
                            "Causas comuns: driver com defeito, memória RAM ou disco com problema. Atualize os drivers e teste a memória."))
-    if n("desligamentos"):
+    if n("desligamentos") and not com_energia:
         out.append(_achado(ATENCAO, "Desligamentos inesperados",
                            f"{n('desligamentos')} nos últimos {dias} dias{quando('desligamentos')}.",
                            "Verifique a fonte de energia, o superaquecimento e quedas de luz."))
@@ -381,7 +438,9 @@ def analisar(dados):
     add("Rede", analisar_rede(dados.get("rede")))
     add("Sistema", analisar_atualizacoes(dados.get("atualizacoes")))
     add("Sistema", analisar_dispositivos(dados.get("dispositivos")))
-    add("Sistema", analisar_eventos(dados.get("eventos")))
+    add("Sistema", analisar_eventos(dados.get("eventos"), com_energia=bool(dados.get("energia"))))
+    add("Energia", analisar_energia(dados.get("energia")))
+    add("Energia", analisar_carregador(dados.get("bateria")))
     add("Inicialização", analisar_boot(dados.get("boot")))
     add("Segurança", analisar_seguranca(dados.get("seguranca")))
     add("Hardware", analisar_hardware(dados.get("hardware")))
