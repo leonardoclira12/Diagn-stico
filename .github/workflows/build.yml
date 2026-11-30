@@ -3,10 +3,28 @@ name: Gerar executáveis
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
+  testes:
+    # Testes das regras e dos leitores; rodam em todo Pull Request e antes de cada build.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -v
+
   build:
+    needs: testes
+    if: github.event_name != 'pull_request'   # executáveis só na main (PR roda só os testes)
     strategy:
       fail-fast: false   # se o Mac falhar (fila do GitHub), o Windows continua
       matrix:
