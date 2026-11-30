@@ -11,9 +11,9 @@ from .coletores import limpeza
 from .tema import (BG, BORDA, COR, DESTAQUE, FONTE, MENU, PAINEL, PAINEL2, SUAVE, TEXTO, Anel, Botao,
                    Cartao, Grafico, Rolavel, cor_por_uso, criar_texto, escrever)
 
-PAGINAS = ["Resumo", "Inicialização", "Discos", "Bateria", "Energia", "Rede", "Sistema", "Segurança", "Hardware",
-           "Monitoramento", "Processos", "Limpeza", "Ferramentas", "Relatório"]
-PAGINAS_TEXTO = ["Inicialização", "Discos", "Bateria", "Energia", "Rede", "Sistema", "Segurança", "Hardware",
+PAGINAS = ["Resumo", "Inicialização", "Discos", "Bateria", "Energia", "Temperatura", "Rede", "Sistema", "Segurança",
+           "Hardware", "Monitoramento", "Processos", "Limpeza", "Ferramentas", "Relatório"]
+PAGINAS_TEXTO = ["Inicialização", "Discos", "Bateria", "Energia", "Temperatura", "Rede", "Sistema", "Segurança", "Hardware",
                  "Processos", "Relatório"]
 # Botões de atalho mostrados dentro de cada página (só os que existem no sistema atual)
 ATALHOS_PAGINA = {
@@ -34,6 +34,7 @@ EXPLICACAO = {
     "Discos": "SSD é muito mais rápido que HD. A saúde indica se o disco está falhando.",
     "Bateria": "Saúde é quanto da capacidade original ainda resta. Abaixo de 80%, a duração cai bastante.",
     "Energia": "Desligamentos inesperados dos últimos 30 dias e a causa provável de cada um, e se o carregador está oscilando.",
+    "Temperatura": "Calor demais faz o processador reduzir a velocidade (o computador fica lento) e pode desligar a máquina.",
     "Rede": "Latência é o tempo de resposta (menor é melhor). DNS traduz o nome de um site em endereço.",
     "Sistema": "Atualizações pendentes, dispositivos com driver com defeito e erros graves recentes (telas azuis, desligamentos).",
     "Segurança": "Antivírus e firewall protegem contra vírus e invasões. Desligados ou desatualizados, o computador fica exposto.",
@@ -49,6 +50,7 @@ VAZIO = {
     "Discos": "Execute o diagnóstico para ver tipo e saúde dos discos.",
     "Bateria": "Execute o diagnóstico para ver a bateria.",
     "Energia": "Execute o diagnóstico para ver os desligamentos inesperados.",
+    "Temperatura": "Execute o diagnóstico para ver as temperaturas.",
     "Sistema": "Execute o diagnóstico para ver atualizações, drivers e erros recentes.",
     "Segurança": "Execute o diagnóstico para ver antivírus e firewall.",
     "Hardware": "Execute o diagnóstico para ver as peças do computador.",
@@ -61,6 +63,7 @@ TITULO_CARTAO = {
     "Discos": "Discos e partições",
     "Bateria": "Estado da bateria",
     "Energia": "Desligamentos inesperados e carregador",
+    "Temperatura": "Temperaturas e velocidade do processador",
     "Sistema": "Atualizações, drivers e erros recentes",
     "Segurança": "Antivírus e firewall",
     "Hardware": "Peças do computador",
