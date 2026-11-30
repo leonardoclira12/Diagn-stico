@@ -244,7 +244,7 @@ class App:
         self.btn_copiar = Botao(esq, "Copiar p/ chamado", self.copiar_chamado)
         self.btn_copiar.pack(side="left")
         self.btn_copiar.configure(state="disabled")
-        self.titulo = tk.Label(cab, text="RESUMO", fg=TEXTO, bg=BG, font=(FONTE, 22, "bold"))
+        self.titulo = tk.Label(cab, text="RESUMO", fg=TEXTO, bg=BG, font=(FONTE, 18, "bold"))
         self.titulo.pack(side="right")
 
     def _criar_rodape(self):
@@ -277,13 +277,13 @@ class App:
             ponto.configure(fg=COR[nivel] if nivel in ("atencao", "falha") else fundo)
             barra.configure(bg=DESTAQUE if ativo else MENU)
         self.pagina_atual = nome
-        self.titulo.configure(text=nome.upper())
+        self.titulo.configure(text=nome.upper(), font=(FONTE, 18 if len(nome) <= 10 else 14, "bold"))
 
     # ================= páginas =================
     def _medidor(self, pai, linha, coluna, titulo, explicacao, padx):
         c = Cartao(pai, titulo, explicacao)
         c.grid(row=linha, column=coluna, sticky="nsew", padx=padx, pady=(8, 0))
-        anel = Anel(c.corpo, 112)
+        anel = Anel(c.corpo, 92)
         anel.pack(side="left", padx=(0, 16))
         det = tk.Label(c.corpo, text="Execute o diagnóstico.", fg=SUAVE, bg=PAINEL, font=(FONTE, 9),
                        anchor="w", justify="left")
@@ -331,13 +331,13 @@ class App:
 
         c = Cartao(p, "Nota geral", EXPLICACAO["nota"])
         c.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
-        self.anel_nota = Anel(c.corpo, 108)
+        self.anel_nota = Anel(c.corpo, 96)
         self.anel_nota.pack(side="left", padx=(0, 12))
         lado = tk.Frame(c.corpo, bg=PAINEL)
         lado.pack(side="left", fill="both", expand=True)
         self.lbl_nota = tk.Label(lado, text="SEM ANÁLISE", fg=COR["neutro"], bg=PAINEL,
                                  font=(FONTE, 15, "bold"), anchor="w")
-        self.lbl_nota.pack(fill="x", pady=(20, 2))
+        self.lbl_nota.pack(fill="x", pady=(2, 2))
         self._tam_nota = 15
         self.lbl_nota.bind("<Configure>", lambda _e: self._ajustar_nota())
         self.lbl_nota_sub = tk.Label(lado, text="Clique em EXECUTAR DIAGNÓSTICO.", fg=SUAVE, bg=PAINEL,
@@ -685,9 +685,9 @@ class App:
         if comp and self.historico[-1].get("pontuacao") == nota["pontuacao"]:
             if comp["delta"]:
                 sinal = "+" if comp["delta"] > 0 else ""
-                sub += f"\n{sinal}{comp['delta']} desde {historico.formatar_data(comp['desde'])}"
+                sub += f"\n{sinal}{comp['delta']} desde {historico.formatar_data(comp['desde'])[:5]}"
             else:
-                sub += f"\nIgual a {historico.formatar_data(comp['desde'])}"
+                sub += f"\nIgual a {historico.formatar_data(comp['desde'])[:5]}"
         self.lbl_nota_sub.configure(text=sub)
 
         linhas = []
