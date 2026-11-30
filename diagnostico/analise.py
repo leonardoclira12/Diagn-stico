@@ -364,34 +364,47 @@ def analisar_inicializacao(itens):
 
 
 def analisar(dados):
-    achados = [
-        analisar_cpu(dados["cpu"], dados["processos"]),
-        analisar_memoria(dados["memoria"], dados["processos"]),
-    ]
-    achados += analisar_discos(dados["disco"])
-    achados += analisar_discos_fisicos(dados.get("discos_fisicos", []))
-    extra_bat = analisar_bateria(dados.get("bateria"))
-    if extra_bat:
-        achados.append(extra_bat)
-    achados += analisar_rede(dados.get("rede"))
-    achados += analisar_atualizacoes(dados.get("atualizacoes"))
-    achados += analisar_dispositivos(dados.get("dispositivos"))
-    achados += analisar_eventos(dados.get("eventos"))
-    achados += analisar_boot(dados.get("boot"))
-    achados += analisar_seguranca(dados.get("seguranca"))
-    achados += analisar_hardware(dados.get("hardware"))
-    extra_limp = analisar_limpeza(dados.get("limpeza"))
-    if extra_limp:
-        achados.append(extra_limp)
+    """Roda todas as regras. Cada achado recebe a "area" (página da janela) a que pertence."""
+    achados = []
+
+    def add(area, resultado):
+        for a in resultado if isinstance(resultado, list) else [resultado]:
+            if a:
+                a["area"] = area
+                achados.append(a)
+
+    add("Processos", analisar_cpu(dados["cpu"], dados["processos"]))
+    add("Processos", analisar_memoria(dados["memoria"], dados["processos"]))
+    add("Discos", analisar_discos(dados["disco"]))
+    add("Discos", analisar_discos_fisicos(dados.get("discos_fisicos", [])))
+    add("Bateria", analisar_bateria(dados.get("bateria")))
+    add("Rede", analisar_rede(dados.get("rede")))
+    add("Sistema", analisar_atualizacoes(dados.get("atualizacoes")))
+    add("Sistema", analisar_dispositivos(dados.get("dispositivos")))
+    add("Sistema", analisar_eventos(dados.get("eventos")))
+    add("Inicialização", analisar_boot(dados.get("boot")))
+    add("Segurança", analisar_seguranca(dados.get("seguranca")))
+    add("Hardware", analisar_hardware(dados.get("hardware")))
+    add("Limpeza", analisar_limpeza(dados.get("limpeza")))
     if dados.get("monitor"):
-        achados += analisar_monitor(dados["monitor"], dados.get("discos_fisicos", []))
+        add("Monitoramento", analisar_monitor(dados["monitor"], dados.get("discos_fisicos", [])))
     if "inicializacao" in dados:
-        achados.append(analisar_inicializacao(dados["inicializacao"]))
-    for extra in (analisar_swap(dados["memoria"]), analisar_uptime(dados["sistema"])):
-        if extra:
-            achados.append(extra)
+        add("Inicialização", analisar_inicializacao(dados["inicializacao"]))
+    add("Processos", analisar_swap(dados["memoria"]))
+    add("Sistema", analisar_uptime(dados["sistema"]))
     ordem = {FALHA: 0, ATENCAO: 1, OK: 2}
     return sorted(achados, key=lambda a: ordem[a["nivel"]])
+
+
+def pior_por_area(achados):
+    """{área: nível mais grave} — usado para os alertas coloridos do menu lateral."""
+    ordem = {FALHA: 0, ATENCAO: 1, OK: 2}
+    pior = {}
+    for a in achados:
+        area = a.get("area")
+        if area and (area not in pior or ordem[a["nivel"]] < ordem[pior[area]]):
+            pior[area] = a["nivel"]
+    return pior
 
 
 def resumo_nota(achados):
