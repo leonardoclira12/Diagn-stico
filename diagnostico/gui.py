@@ -162,6 +162,9 @@ class App:
         self.btn_salvar = Botao(esq, "Salvar relatório", self.salvar)
         self.btn_salvar.pack(side="left", padx=10)
         self.btn_salvar.configure(state="disabled")
+        self.btn_copiar = Botao(esq, "Copiar p/ chamado", self.copiar_chamado)
+        self.btn_copiar.pack(side="left")
+        self.btn_copiar.configure(state="disabled")
         self.titulo = tk.Label(cab, text="RESUMO", fg=TEXTO, bg=BG, font=(FONTE, 22, "bold"))
         self.titulo.pack(side="right")
 
@@ -517,6 +520,7 @@ class App:
         self.combo.configure(state="disabled" if ocupado else "normal")
         self.btn_parar.configure(state="normal" if (ocupado and pode_parar) else "disabled")
         self.btn_salvar.configure(state="disabled" if (ocupado or not self.dados) else "normal")
+        self.btn_copiar.configure(state="disabled" if (ocupado or not self.dados) else "normal")
         if ocupado:
             self.btn_limpar.configure(state="disabled")
         elif self.itens_limpeza:
@@ -579,6 +583,7 @@ class App:
         self._atualizar()
         self.mostrar_pagina(self.aba_final)
         self.btn_salvar.configure(state="normal")
+        self.btn_copiar.configure(state="normal")
         self.barra.configure(value=self.barra["maximum"])
         self.status.configure(text="Concluído.")
 
@@ -648,6 +653,15 @@ class App:
             f"Liberado: {limpeza.formatar_tamanho(r['liberado_bytes'])} ({r['removidos']} arquivos).\n"
             f"{r['falhas']} arquivo(s) em uso ou sem permissão foram ignorados.")
         self.calcular_limpeza()
+
+    def copiar_chamado(self):
+        """Copia um resumo curto (computador, nota e problemas) para colar em um chamado."""
+        if not self.dados:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(relatorio.resumo_chamado(self.dados))
+        self.root.update()  # mantém o texto na área de transferência mesmo se a janela fechar
+        self.status.configure(text="Resumo copiado. Cole no chamado com Ctrl+V (no Mac, Cmd+V).")
 
     def salvar(self):
         if not self.dados:
