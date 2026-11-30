@@ -310,6 +310,44 @@ def analisar_energia(e):
     return out
 
 
+def analisar_temperatura(t):
+    """Placa/processador (zonas térmicas), placas de vídeo e redução de velocidade por calor."""
+    if not t:
+        return []
+    out = []
+    limite = t.get("limite_velocidade_pct")
+    if limite is not None and limite < 100:
+        out.append(_achado(FALHA if limite < 70 else ATENCAO, "Processador reduzindo a velocidade por calor",
+                           f"Está trabalhando a {limite}% da velocidade normal para não esquentar demais.",
+                           "Limpe as saídas de ar e a ventoinha, use o notebook em superfície dura e, "
+                           "se for antigo, troque a pasta térmica."))
+    reais = [z for z in t.get("zonas", []) if not z.get("fixo")]
+    if reais:
+        quente = max(reais, key=lambda z: z["temp_c"])
+        if quente["temp_c"] >= 95:
+            out.append(_achado(FALHA, "Placa/processador muito quente",
+                               f"Zona térmica {quente['nome']} em {quente['temp_c']} °C.",
+                               "Risco de desligamento por calor: limpe a ventilação e verifique a ventoinha."))
+        elif quente["temp_c"] >= 85:
+            out.append(_achado(ATENCAO, "Placa/processador quente",
+                               f"Zona térmica {quente['nome']} em {quente['temp_c']} °C.",
+                               "Verifique se a ventilação está livre e se a ventoinha está girando."))
+    for g in t.get("gpus", []):
+        alerta = g.get("temp_alerta_c") or 85
+        maximo = (g.get("temp_max_c") or 100) - 5
+        if g["temp_c"] >= maximo:
+            out.append(_achado(FALHA, "Placa de vídeo muito quente", f"{g['nome']} em {g['temp_c']} °C.",
+                               "Limpe a placa e o gabinete; confira se as ventoinhas da placa estão girando."))
+        elif g["temp_c"] >= alerta:
+            out.append(_achado(ATENCAO, "Placa de vídeo quente", f"{g['nome']} em {g['temp_c']} °C.",
+                               "Normal em jogos; parada (sem uso pesado), indica ventilação ruim."))
+    if not out and (reais or t.get("gpus") or limite is not None):
+        partes = [f"{z['nome']} {z['temp_c']} °C" for z in reais] + [f"{g['nome']} {g['temp_c']} °C" for g in t.get("gpus", [])]
+        texto = "; ".join(partes) if partes else "Sem redução de velocidade por calor."
+        out.append(_achado(OK, "Temperatura", texto))
+    return out
+
+
 def analisar_carregador(b):
     """Carregador que conecta e desconecta sozinho (mau contato), visto no relatório de bateria."""
     if not b or not b.get("presente") or b.get("oscilacoes") is None:
@@ -441,6 +479,7 @@ def analisar(dados):
     add("Sistema", analisar_eventos(dados.get("eventos"), com_energia=bool(dados.get("energia"))))
     add("Energia", analisar_energia(dados.get("energia")))
     add("Energia", analisar_carregador(dados.get("bateria")))
+    add("Temperatura", analisar_temperatura(dados.get("temperatura")))
     add("Inicialização", analisar_boot(dados.get("boot")))
     add("Segurança", analisar_seguranca(dados.get("seguranca")))
     add("Hardware", analisar_hardware(dados.get("hardware")))

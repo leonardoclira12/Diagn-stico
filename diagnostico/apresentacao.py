@@ -227,6 +227,37 @@ def secao_energia(d):
     return out
 
 
+def secao_temperatura(d):
+    if "temperatura" not in d:
+        return []
+    t = d["temperatura"]
+    out = [("\nTEMPERATURA\n", "titulo")]
+    if not t:
+        out.append(("   Não foi possível ler as temperaturas neste sistema.\n", ""))
+        return out
+    limite = t.get("limite_velocidade_pct")
+    if limite is not None:
+        txt = "normal (100%)" if limite >= 100 else f"REDUZIDA para {limite}% por causa do calor"
+        out.append((f" Velocidade do processador ... {txt}\n", "" if limite >= 100 else "atencao"))
+    for z in t.get("zonas", []):
+        if z.get("fixo"):
+            out.append((f" Zona térmica {z['nome']:<10} {z['temp_c']} °C (valor fixo do firmware, não é medição real)\n", "suave"))
+        else:
+            out.append((f" Zona térmica {z['nome']:<10} {z['temp_c']} °C\n", _nivel_temp(z["temp_c"], 85, 95)))
+    for g in t.get("gpus", []):
+        extra = f" (alerta em {g['temp_alerta_c']} °C)" if g.get("temp_alerta_c") else ""
+        rpm = f", ventoinha {g['ventoinha_rpm']} RPM" if g.get("ventoinha_rpm") else ""
+        out.append((f" Vídeo: {g['nome']} ... {g['temp_c']} °C{extra}{rpm}\n", _nivel_temp(g["temp_c"], 85, 95)))
+    if not any(not z.get("fixo") for z in t.get("zonas", [])) and not t.get("gpus"):
+        out.append(("   Este computador não informa temperaturas ao sistema sem programas do fabricante.\n"
+                    "   Placas de vídeo integradas e a maioria dos notebooks não expõem esse dado.\n", "suave"))
+    return out
+
+
+def _nivel_temp(c, atencao, falha):
+    return "falha" if c >= falha else "atencao" if c >= atencao else ""
+
+
 def energia_nome(tipo):
     from .coletores.energia import NOMES
     return NOMES.get(tipo, tipo)
@@ -322,7 +353,7 @@ def secao_processos(d):
 
 
 def montar_linhas(d):
-    return secao_inventario(d) + secao_diagnostico(d) + secao_inicializacao(d) + secao_bateria(d) + secao_rede(d) + secao_limpeza(d) + secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d) + secao_energia(d) + secao_boot(d) + secao_seguranca(d) + secao_hardware(d) + secao_monitor(d) + secao_processos(d)
+    return secao_inventario(d) + secao_diagnostico(d) + secao_inicializacao(d) + secao_bateria(d) + secao_rede(d) + secao_limpeza(d) + secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d) + secao_energia(d) + secao_temperatura(d) + secao_boot(d) + secao_seguranca(d) + secao_hardware(d) + secao_monitor(d) + secao_processos(d)
 
 
 def montar_texto(d):
@@ -337,6 +368,7 @@ def abas(d):
         "Discos": secao_discos(d),
         "Bateria": secao_bateria(d),
         "Energia": secao_energia(d),
+        "Temperatura": secao_temperatura(d),
         "Rede": secao_rede(d),
         "Sistema": secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d),
         "Segurança": secao_seguranca(d),

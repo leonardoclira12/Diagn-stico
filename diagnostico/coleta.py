@@ -6,8 +6,7 @@ depois as leituras mais lentas (PowerShell, rede) em paralelo.
 from concurrent.futures import ThreadPoolExecutor
 
 from .coletores import (atualizacoes, bateria, boot, cpu, disco, discos_fisicos, dispositivos, energia, eventos, hardware,
-                        inicializacao, memoria, processos,
-                        rede, seguranca, sistema)
+                        inicializacao, memoria, processos, rede, seguranca, sistema, temperatura)
 
 # Leituras lentas, executadas em paralelo. Valor None = "não deu para ler / não se aplica".
 LEITORES = {
@@ -19,6 +18,7 @@ LEITORES = {
     "dispositivos": dispositivos.coletar,
     "eventos": eventos.coletar,
     "energia": energia.coletar,
+    "temperatura": temperatura.coletar,
     "boot": boot.coletar,
     "seguranca": seguranca.coletar,
     "hardware": hardware.coletar,
