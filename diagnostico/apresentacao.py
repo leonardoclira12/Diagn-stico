@@ -352,8 +352,17 @@ def secao_processos(d):
     return out
 
 
+def _secoes_tecnicas(d):
+    return (secao_inicializacao(d) + secao_bateria(d) + secao_rede(d) + secao_limpeza(d) + secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d) + secao_energia(d) + secao_temperatura(d) + secao_boot(d) + secao_seguranca(d) + secao_hardware(d) + secao_monitor(d) + secao_processos(d))
+
+
 def montar_linhas(d):
-    return secao_inventario(d) + secao_diagnostico(d) + secao_inicializacao(d) + secao_bateria(d) + secao_rede(d) + secao_limpeza(d) + secao_atualizacoes(d) + secao_dispositivos(d) + secao_eventos(d) + secao_energia(d) + secao_temperatura(d) + secao_boot(d) + secao_seguranca(d) + secao_hardware(d) + secao_monitor(d) + secao_processos(d)
+    return secao_inventario(d) + secao_diagnostico(d) + _secoes_tecnicas(d)
+
+
+def linhas_detalhes(d):
+    """Tudo menos a lista do diagnóstico (o relatório HTML mostra os problemas em cartões)."""
+    return secao_inventario(d) + _secoes_tecnicas(d)
 
 
 def montar_texto(d):

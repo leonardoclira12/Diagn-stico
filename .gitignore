@@ -5,3 +5,4 @@ relatorios/
 build/
 dist/
 *.spec
+.claude/
