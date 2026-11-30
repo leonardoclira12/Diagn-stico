@@ -33,18 +33,20 @@ jobs:
             artefato: Diagnostico-Windows
             caminho: dist/Diagnostico.exe
             args: --onefile
+            icone: diagnostico/recursos/icone.ico
           - os: macos-latest
             artefato: Diagnostico-Mac
             caminho: Diagnostico-Mac.zip
             args: ""
+            icone: diagnostico/recursos/icone.icns
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements.txt pyinstaller
-      - run: python -m PyInstaller ${{ matrix.args }} --windowed --name Diagnostico run_gui.py
+      - run: python -m pip install -r requirements.txt pyinstaller pillow
+      - run: python -m PyInstaller ${{ matrix.args }} --windowed --name Diagnostico --icon ${{ matrix.icone }} --add-data "diagnostico/recursos:diagnostico/recursos" run_gui.py
       - name: Compactar o app do Mac (preserva permissões)
         if: runner.os == 'macOS'
         run: ditto -c -k --sequesterRsrc --keepParent dist/Diagnostico.app Diagnostico-Mac.zip

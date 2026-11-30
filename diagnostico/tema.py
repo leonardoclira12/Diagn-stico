@@ -20,6 +20,16 @@ DESTAQUE_HOVER = "#ff7a45"
 COR = {"ok": "#3fb950", "atencao": "#e3b341", "falha": "#f85149", "neutro": "#6e7681"}
 
 
+def fonte_icones(root):
+    """Nome da fonte de ícones do sistema, se existir (Windows 10/11: Segoe Fluent Icons ou MDL2 Assets)."""
+    from tkinter import font as tkfont
+    familias = set(tkfont.families(root))
+    for nome in ("Segoe Fluent Icons", "Segoe MDL2 Assets"):
+        if nome in familias:
+            return nome
+    return None
+
+
 def cor_por_uso(percent, limite_atencao=70, limite_falha=90):
     if percent >= limite_falha:
         return COR["falha"]

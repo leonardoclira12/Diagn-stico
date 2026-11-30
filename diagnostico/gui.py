@@ -1,5 +1,7 @@
 """Interface gráfica: tema escuro, menu lateral, nota geral e explicações curtas."""
+import platform
 import queue
+import re
 import socket
 import threading
 import tkinter as tk
@@ -24,6 +26,15 @@ ATALHOS_PAGINA = {
     "Inicialização": ["inicializacao"], "Discos": ["armazenamento", "disco"], "Rede": ["rede"],
     "Sistema": ["atualizacoes", "dispositivos", "eventos"], "Energia": ["eventos"], "Segurança": ["seguranca"], "Processos": ["tarefas"],
 }
+# Ícones do menu (fonte Segoe MDL2 Assets do Windows; no Mac o menu fica só com o texto)
+ICONES = {
+    "Resumo": 0xE80F, "Inicialização": 0xE7E8, "Discos": 0xEDA2, "Bateria": 0xE83F, "Energia": 0xE945,
+    "Temperatura": 0xE9CA, "Rede": 0xE701, "Sistema": 0xE770, "Segurança": 0xEA18, "Hardware": 0xE950,
+    "Monitoramento": 0xE9D9, "Processos": 0xE9F5, "Limpeza": 0xEA99, "Ferramentas": 0xE90F,
+    "Histórico": 0xE81C, "Relatório": 0xE9F9,
+}
+# Faixa de status do Resumo (cada uma leva à página correspondente)
+AREAS_STATUS = ["Energia", "Temperatura", "Bateria", "Discos", "Rede", "Segurança", "Sistema"]
 DURACOES = ["30 segundos", "1 minuto", "2 minutos", "5 minutos", "10 minutos"]
 
 # Explicações curtas, só para o usuário entender o que está vendo.
@@ -129,6 +140,7 @@ class App:
         self.vars_limpeza = {}
         self.textos, self.paginas, self.menu_itens = {}, {}, {}
         self.registrar_historico = False
+        self.niveis_area, self.chips, self.destaque_area = {}, {}, None
         self.historico = historico.do_computador(historico.carregar(), socket.gethostname())
 
         root.title(f"Diagnóstico v{__version__}")
@@ -163,32 +175,61 @@ class App:
 
     # ================= estrutura =================
     def _criar_menu(self):
-        menu = tk.Frame(self.root, bg=MENU, width=206)
+        menu = tk.Frame(self.root, bg=MENU, width=214)
         menu.grid(row=0, column=0, sticky="ns")
         menu.pack_propagate(False)
         tk.Label(menu, text="DIAGNÓSTICO", fg=DESTAQUE, bg=MENU, font=(FONTE, 14, "bold"),
                  anchor="w").pack(fill="x", padx=22, pady=(20, 0))
         tk.Label(menu, text="do seu computador", fg=SUAVE, bg=MENU, font=(FONTE, 9),
                  anchor="w").pack(fill="x", padx=22, pady=(0, 14))
+        icones = tema.fonte_icones(self.root)
         for nome in PAGINAS:
             linha = tk.Frame(menu, bg=MENU, cursor="hand2")
             linha.pack(fill="x")
             barra = tk.Frame(linha, bg=MENU, width=3)
             barra.pack(side="left", fill="y")
+            icone = tk.Label(linha, text=chr(ICONES[nome]) if icones else "", bg=MENU, fg=SUAVE,
+                             font=(icones or FONTE, 11), width=2, padx=0, cursor="hand2")
+            icone.pack(side="left", padx=(14, 0))
+            ponto = tk.Label(linha, text="●", bg=MENU, fg=MENU, font=(FONTE, 9), padx=14, cursor="hand2")
+            ponto.pack(side="right")
             rot = tk.Label(linha, text=nome, bg=MENU, fg=SUAVE, font=(FONTE, 10), anchor="w",
-                           padx=19, pady=6, cursor="hand2")
+                           padx=8, pady=6, cursor="hand2")
             rot.pack(side="left", fill="x", expand=True)
-            for w in (linha, rot, barra):
+            for w in (linha, rot, barra, icone, ponto):
                 w.bind("<Button-1>", lambda _e, n=nome: self.mostrar_pagina(n))
-            rot.bind("<Enter>", lambda _e, n=nome: self._hover(n, True))
-            rot.bind("<Leave>", lambda _e, n=nome: self._hover(n, False))
-            self.menu_itens[nome] = (linha, barra, rot)
+                w.bind("<Enter>", lambda _e, n=nome: self._hover(n, True))
+                w.bind("<Leave>", lambda _e, n=nome: self._hover(n, False))
+            self.menu_itens[nome] = (linha, barra, rot, icone, ponto)
         tk.Label(menu, text=f"v{__version__}", fg=SUAVE, bg=MENU, font=(FONTE, 8),
                  anchor="w").pack(side="bottom", fill="x", padx=22, pady=16)
 
     def _hover(self, nome, dentro):
         if nome != self.pagina_atual:
-            self.menu_itens[nome][2].configure(fg=TEXTO if dentro else SUAVE)
+            _l, _b, rot, icone, _p = self.menu_itens[nome]
+            cor = TEXTO if dentro else SUAVE
+            rot.configure(fg=cor)
+            icone.configure(fg=cor)
+
+    def _atualizar_alertas(self, achados):
+        """Bolinha amarela/vermelha no menu, faixa de status e destaque do problema mais grave no Resumo."""
+        pior = analise.pior_por_area(achados)
+        self.niveis_area = pior
+        for nome, (linha, _b, _r, _i, ponto) in self.menu_itens.items():
+            nivel = pior.get(nome)
+            ponto.configure(fg=COR[nivel] if nivel in ("atencao", "falha") else linha.cget("bg"))
+        for area, (_chip, rot) in self.chips.items():
+            nivel = pior.get(area)
+            rot.configure(fg=COR.get(nivel, COR["neutro"]))
+        graves = [a for a in achados if a["nivel"] == "falha"]
+        if graves:
+            a = graves[0]
+            extra = f"  (+{len(graves) - 1} crítico(s))" if len(graves) > 1 else ""
+            self.lbl_destaque.configure(text=f"CRÍTICO: {a['titulo']}. {a['sugestao']}{extra}")
+            self.destaque_area = a.get("area")
+            self.faixa_destaque.grid()
+        else:
+            self.faixa_destaque.grid_remove()
 
     def _criar_cabecalho(self):
         cab = tk.Frame(self.principal, bg=BG)
@@ -222,14 +263,18 @@ class App:
         return f
 
     def mostrar_pagina(self, nome):
-        for n, f in self.paginas.items():
+        for f in self.paginas.values():
             f.grid_remove()
         self.paginas[nome].grid()
-        for n, (linha, barra, rot) in self.menu_itens.items():
+        for n, (linha, barra, rot, icone, ponto) in self.menu_itens.items():
             ativo = n == nome
-            linha.configure(bg="#1a1c20" if ativo else MENU)
-            rot.configure(bg="#1a1c20" if ativo else MENU, fg="white" if ativo else SUAVE,
-                          font=(FONTE, 10, "bold" if ativo else "normal"))
+            fundo = "#1a1c20" if ativo else MENU
+            for w in (linha, rot, icone, ponto):
+                w.configure(bg=fundo)
+            rot.configure(fg="white" if ativo else SUAVE, font=(FONTE, 10, "bold" if ativo else "normal"))
+            icone.configure(fg=DESTAQUE if ativo else SUAVE)
+            nivel = self.niveis_area.get(n)
+            ponto.configure(fg=COR[nivel] if nivel in ("atencao", "falha") else fundo)
             barra.configure(bg=DESTAQUE if ativo else MENU)
         self.pagina_atual = nome
         self.titulo.configure(text=nome.upper())
@@ -247,14 +292,45 @@ class App:
         return anel, det
 
     def _criar_resumo(self):
-        p = self._nova_pagina("Resumo")
+        pagina = self._nova_pagina("Resumo")
+        pagina.columnconfigure(0, weight=1)
+        pagina.rowconfigure(0, weight=1)
+        self._criar_boas_vindas(pagina)
+
+        p = self.painel_resumo = tk.Frame(pagina, bg=BG)
+        p.grid(row=0, column=0, sticky="nsew")
+        p.grid_remove()
         for c in range(3):
             p.columnconfigure(c, weight=1, uniform="r")
-        p.rowconfigure(0, weight=1, uniform="l")
-        p.rowconfigure(1, weight=1, uniform="l")
+        p.rowconfigure(2, weight=1, uniform="l")
+        p.rowconfigure(3, weight=1, uniform="l")
+
+        self.faixa_destaque = tk.Frame(p, bg="#3a1d1f", highlightthickness=1, highlightbackground=COR["falha"],
+                                       cursor="hand2")
+        self.faixa_destaque.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
+        self.lbl_destaque = tk.Label(self.faixa_destaque, text="", bg="#3a1d1f", fg="#ffb4ae",
+                                     font=(FONTE, 9, "bold"), anchor="w", justify="left", padx=12, pady=7,
+                                     cursor="hand2")
+        self.lbl_destaque.pack(fill="x")
+        self.lbl_destaque.bind("<Configure>", lambda e: self.lbl_destaque.configure(wraplength=max(e.width - 24, 200)))
+        for w in (self.faixa_destaque, self.lbl_destaque):
+            w.bind("<Button-1>", lambda _e: self.destaque_area and self.mostrar_pagina(self.destaque_area))
+        self.faixa_destaque.grid_remove()
+
+        faixa = tk.Frame(p, bg=BG)
+        faixa.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 8))
+        for area in AREAS_STATUS:
+            chip = tk.Frame(faixa, bg=PAINEL, highlightthickness=1, highlightbackground=BORDA, cursor="hand2")
+            chip.pack(side="left", padx=(0, 6), fill="x", expand=True)
+            rot = tk.Label(chip, text=f"●  {area}", bg=PAINEL, fg=COR["neutro"], font=(FONTE, 9, "bold"),
+                           pady=5, cursor="hand2")
+            rot.pack(fill="x")
+            for w in (chip, rot):
+                w.bind("<Button-1>", lambda _e, a=area: self.mostrar_pagina(a))
+            self.chips[area] = (chip, rot)
 
         c = Cartao(p, "Nota geral", EXPLICACAO["nota"])
-        c.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        c.grid(row=2, column=0, sticky="nsew", padx=(0, 8))
         self.anel_nota = Anel(c.corpo, 108)
         self.anel_nota.pack(side="left", padx=(0, 12))
         lado = tk.Frame(c.corpo, bg=PAINEL)
@@ -270,20 +346,50 @@ class App:
         self.lbl_nota_sub.bind("<Configure>", lambda e, w=self.lbl_nota_sub: w.configure(wraplength=max(e.width - 4, 100)))
 
         c = Cartao(p, "O que está pesando", EXPLICACAO["problemas"])
-        c.grid(row=0, column=1, sticky="nsew", padx=8)
+        c.grid(row=2, column=1, sticky="nsew", padx=8)
         self.txt_problemas = criar_texto(c.corpo)
         self.txt_problemas.quadro.pack(fill="both", expand=True)
         escrever(self.txt_problemas, [("Aqui aparecem os problemas encontrados.\n", "suave")])
 
         c = Cartao(p, "Este computador", EXPLICACAO["computador"])
-        c.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
+        c.grid(row=2, column=2, sticky="nsew", padx=(8, 0))
         self.txt_pc = criar_texto(c.corpo)
         self.txt_pc.quadro.pack(fill="both", expand=True)
         escrever(self.txt_pc, [("—\n", "suave")])
 
-        self.anel_cpu, self.det_cpu = self._medidor(p, 1, 0, "Processador (CPU)", EXPLICACAO["cpu"], (0, 8))
-        self.anel_ram, self.det_ram = self._medidor(p, 1, 1, "Memória (RAM)", EXPLICACAO["ram"], 8)
-        self.anel_disco, self.det_disco = self._medidor(p, 1, 2, "Espaço em disco", EXPLICACAO["disco"], (8, 0))
+        self.anel_cpu, self.det_cpu = self._medidor(p, 3, 0, "Processador (CPU)", EXPLICACAO["cpu"], (0, 8))
+        self.anel_ram, self.det_ram = self._medidor(p, 3, 1, "Memória (RAM)", EXPLICACAO["ram"], 8)
+        self.anel_disco, self.det_disco = self._medidor(p, 3, 2, "Espaço em disco", EXPLICACAO["disco"], (8, 0))
+
+    def _criar_boas_vindas(self, pagina):
+        """Tela inicial, antes do primeiro diagnóstico (no lugar dos cartões vazios)."""
+        f = self.boas_vindas = tk.Frame(pagina, bg=PAINEL, highlightthickness=1, highlightbackground=BORDA)
+        f.grid(row=0, column=0, sticky="nsew")
+        tk.Frame(f, bg=DESTAQUE, height=3).pack(side="bottom", fill="x")
+        miolo = tk.Frame(f, bg=PAINEL)
+        miolo.place(relx=0.5, rely=0.47, anchor="center")
+        tk.Label(miolo, text="Seu computador está lento?", font=(FONTE, 24, "bold"), fg=TEXTO,
+                 bg=PAINEL).pack(anchor="w")
+        tk.Label(miolo, text="Este app examina o computador peça por peça e mostra, em linguagem simples, "
+                             "o que está pesando\ne como resolver. Tudo acontece aqui: nenhum dado sai do computador.",
+                 font=(FONTE, 11), fg=SUAVE, bg=PAINEL, justify="left").pack(anchor="w", pady=(6, 22))
+        passos = [("1", "Clique em EXECUTAR DIAGNÓSTICO", "Leva alguns segundos."),
+                  ("2", "Veja a nota e o que está pesando", "Cada problema vem com uma sugestão de como resolver."),
+                  ("3", "Salve ou copie o resultado", "Relatório em HTML ou resumo pronto para um chamado de suporte.")]
+        for num, titulo, detalhe in passos:
+            linha = tk.Frame(miolo, bg=PAINEL)
+            linha.pack(anchor="w", pady=5)
+            tk.Label(linha, text=num, font=(FONTE, 13, "bold"), fg="white", bg=DESTAQUE, width=2).pack(side="left")
+            texto = tk.Frame(linha, bg=PAINEL)
+            texto.pack(side="left", padx=12)
+            tk.Label(texto, text=titulo, font=(FONTE, 11, "bold"), fg=TEXTO, bg=PAINEL, anchor="w").pack(anchor="w")
+            tk.Label(texto, text=detalhe, font=(FONTE, 9), fg=SUAVE, bg=PAINEL, anchor="w").pack(anchor="w")
+        Botao(miolo, "EXECUTAR DIAGNÓSTICO", self.executar, primario=True).pack(anchor="w", pady=(24, 8))
+        ultimo = self.historico[-1] if self.historico else None
+        if ultimo:
+            tk.Label(miolo, text=f"Último diagnóstico neste computador: {historico.formatar_data(ultimo['data'])}"
+                                 f" · {ultimo['titulo']} ({ultimo['pontuacao']} de 100)",
+                     font=(FONTE, 9), fg=COR.get(ultimo.get("nivel"), SUAVE), bg=PAINEL).pack(anchor="w")
 
     def _ajustar_nota(self):
         """Reduz a fonte do título da nota (ex.: ATENÇÃO) até caber no espaço disponível."""
@@ -565,6 +671,9 @@ class App:
     def _atualizar(self):
         d = self.dados
         achados = analise.analisar(d)
+        self.boas_vindas.grid_remove()
+        self.painel_resumo.grid()
+        self._atualizar_alertas(achados)
         nota = analise.resumo_nota(achados)
         cor = COR[nota["nivel"]]
         self.anel_nota.definir(nota["pontuacao"], str(nota["pontuacao"]), "de 100", cor)
@@ -604,7 +713,7 @@ class App:
         cpu = c["uso_percent"]
         self.anel_cpu.definir(cpu, f"{cpu:.0f}%", "em uso", cor_por_uso(cpu))
         freq = f"\n{c['freq_atual_mhz']} MHz" if c.get("freq_atual_mhz") else ""
-        self.det_cpu.configure(fg=TEXTO, text=f"{c['modelo']}\n{c['nucleos_fisicos']} núcleos / {c['nucleos_logicos']} threads{freq}")
+        self.det_cpu.configure(fg=TEXTO, text=f"{nome_curto_cpu(c['modelo'])}\n{c['nucleos_fisicos']} núcleos / {c['nucleos_logicos']} threads{freq}")
         ram = m["ram_uso_percent"]
         self.anel_ram.definir(ram, f"{ram:.0f}%", "em uso", cor_por_uso(ram, 80, 90))
         self.det_ram.configure(fg=TEXTO, text=f"{m['ram_usada_gb']} de {m['ram_total_gb']} GB usados\n{m['ram_livre_gb']} GB livres")
@@ -795,7 +904,27 @@ class App:
             webbrowser.open(Path(caminho).as_uri())
 
 
+def nome_curto_cpu(nome):
+    """'13th Gen Intel(R) Core(TM) i5-13420H' -> 'Intel Core i5-13420H' (cabe no cartão)."""
+    nome = re.sub(r"\((R|TM|tm|r)\)|\bCPU\b|@.*$|\b\d+(st|nd|rd|th) Gen\b|Processor|\d+-Core", "", nome or "")
+    return " ".join(nome.split()) or "Processador"
+
+
+def aplicar_icone(root):
+    """Ícone na barra de título e na barra de tarefas (Windows) ou no Dock (Mac)."""
+    pasta = Path(__file__).parent / "recursos"
+    try:
+        if platform.system() == "Windows":
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Diagnostico.App")
+            root.iconbitmap(default=str(pasta / "icone.ico"))
+        root.iconphoto(True, tk.PhotoImage(file=str(pasta / "icone.png")))
+    except (tk.TclError, OSError, AttributeError):
+        pass  # sem ícone o app funciona do mesmo jeito
+
+
 def main():
     root = tk.Tk()
+    aplicar_icone(root)
     App(root)
     root.mainloop()
