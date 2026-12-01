@@ -408,10 +408,10 @@ Cada Pull Request dispara o workflow [`build.yml`](.github/workflows/build.yml),
 
 | Integrante | RA | Responsabilidades |
 |------------|----|-------------------|
-| **Leonardo Custodio De Lira** | 3024100370 | *a definir* |
-| **Zaiin De Carvalho Lieb** | 3024100756 | *a definir* |
-| **Gabriel Costa Viana** | 3023100497 | *a definir* |
-| **Julia Lima De Oliveira** | 3024102544 | *a definir* |
+| **Leonardo Custodio De Lira** | 3024100370 | Desenvolvedor principal (full-stack): coleta, regras de diagnóstico e interface |
+| **Zaiin De Carvalho Lieb** | 3024100756 | Testes e qualidade (QA): testes automatizados e validação no Windows e no Mac |
+| **Gabriel Costa Viana** | 3023100497 | UI/UX: telas, ícones e prints de demonstração |
+| **Julia Lima De Oliveira** | 3024102544 | Scrum Master e documentação: Issues, quadro do Projects, README e apresentação |
 
 - **Disciplina:** Projetos – Desenvolvimento de Software para a Sociedade
 - **Modalidade:** projeto novo
