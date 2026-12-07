@@ -10,7 +10,6 @@ Projeto desenvolvido para a disciplina **Projetos – Desenvolvimento de Softwar
 >
 > - 🎬 **Vídeo de apresentação:** **[▶ Assistir no Google Drive](https://drive.google.com/file/d/10Tk5Udnz8yC-5B7mUg5Cfe_MLMWWSC2o/view?usp=drive_link)**
 > - 📄 **Documentação do projeto:** **[Ler em PDF](docs/apresentacao/Documentacao-Diagnostico.pdf)** · [Baixar em Word (.docx)](docs/apresentacao/Documentacao-Diagnostico.docx)
-> - 📊 **Apresentação:** [Slides (.pptx)](docs/apresentacao/Apresentacao-Diagnostico.pptx) · [Roteiro de fala (PDF)](docs/apresentacao/Roteiro-Diagnostico.pdf)
 > - 🪧 **Banner:** [Banner (PDF)](docs/apresentacao/Banner-Diagnostico.pdf)
 
 ![Tela de resumo do aplicativo](docs/img/01-resumo.png)
